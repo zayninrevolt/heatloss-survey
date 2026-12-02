@@ -1895,7 +1895,7 @@
       watts: watts, unitWatts: watts, ratedWatts: model.wattsAtDt50,
       quantity: 1, manufacturer: 'Myson', fanConvector: true,
       bathroomLvChoice: true, outputUnverified: publishedOutput === null,
-      unavailableReason: reason, disabled: Boolean(reason),
+      unavailableReason: reason, disabled: Boolean(reason && reason !== 'below required output'),
       oversizePercent: Math.max(0, (combined / requiredWatts - 1) * 100),
       oversizeAlternative: combined > requiredWatts * 1.5 + 0.01
     });
@@ -3667,10 +3667,14 @@
         (sameSizeReplacement ? 'Same-size replacement:' : 'Recommended replacement:') +
         '</b> ' + escapeHtml(result.radiator.selected.size) + ' gives ' +
         (result.radiator.selected.watts / 1000).toFixed(2) +
-        ' kW, which meets the calculated room requirement. ' +
+        (result.radiator.selected.watts < result.radiatorRequirementWatts
+          ? ' kW, below the calculated radiator requirement. '
+          : ' kW, which meets the calculated room requirement. ') +
         (sameSizeReplacement
           ? 'The new radiator matches the size of the one removed.'
-          : 'This is a suitable catalogue size for the calculated output.') +
+          : result.radiator.selected.watts < result.radiatorRequirementWatts
+            ? 'This is a deliberate undersized bathroom LV selection; see the shortfall warning.'
+            : 'This is a suitable catalogue size for the calculated output.') +
         '<small>Output adjusted for the selected design temperature at ΔT' +
         result.radiator.deltaT.toFixed(1) + '.</small></div>';
     } else if (result.newRadiatorDeclined) {
@@ -3729,15 +3733,17 @@
       }).length;
       if (displayedChoices.some(function (option) { return option.bathroomLvChoice; })) {
         radiatorHtml += '<div class="hl-radiator-result"><small>Myson Hi-Line LV 7-4 is always listed for bathrooms. ' +
-          'An undersized or unverified option stays visible but cannot be selected; oversized choices require deliberate selection.</small></div>';
+          'An undersized LV may be selected deliberately with a shortfall warning, never as an automatic recommendation. Unverified output or incompatible size/type limits remain blocked.</small></div>';
       }
       if (extraChoices) radiatorHtml += '<div class="hl-radiator-result"><small>' +
         extraChoices + ' additional closest-output alternative(s) are offered to provide at least four choices. ' +
         'Options beyond the 50% oversize limit are labelled; the automatic recommendation is unchanged.</small></div>';
-      if (displayedChoices.filter(function (option) { return !option.disabled; }).length < 4) {
+      if (displayedChoices.filter(function (option) {
+        return !option.disabled && option.unavailableReason !== 'below required output';
+      }).length < 4) {
         radiatorHtml += '<div class="hl-radiator-result"><small>' +
           'Fewer than four adequate choices fit the available catalogue and recorded size limits; ' +
-          'no undersized or unsupported model is selectable.</small></div>';
+          'Only the bathroom LV permits a deliberate undersized selection; unsupported outputs remain blocked.</small></div>';
       }
     }
     if (summary) {
@@ -4051,6 +4057,16 @@
     });
     results.forEach(function (room) {
       // Use the final selection after shared-room and internal-transfer adjustments.
+      var selected = room.effectiveRadiator;
+      var selectedLv = selected && (selected.bathroomLvChoice ||
+        selected.first && selected.first.bathroomLvChoice ||
+        selected.second && selected.second.bathroomLvChoice);
+      if (selectedLv && !room.customerRefused && !room.newRadiatorDeclined &&
+          selected.watts < room.radiatorRequirementWatts) {
+        room.warnings.push('Deliberately selected bathroom Myson LV is undersized: ' +
+          Math.ceil(room.radiatorRequirementWatts - selected.watts) +
+          ' W shortfall against the calculated radiator requirement. Additional heat is required; this is not an adequate automatic recommendation.');
+      }
       if (room.effectiveRadiator && room.effectiveRadiator.minimumSizeFallback) {
         room.warnings.push('Minimum-size radiator exception: ' +
           room.effectiveRadiator.oversizePercent.toFixed(1) +

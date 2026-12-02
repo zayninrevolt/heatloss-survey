@@ -165,8 +165,35 @@ test('bathroom replacement always lists the Myson LV without silently recommendi
   await setFields(page, { hl_radiator_temperature: '75', rad_bath_len: '8', rad_bath_wid: '8',
     hl_bath_wall_type: 'Solid brick, uninsulated' });
   await expect(lv).toHaveCount(1);
-  await expect(lv).toBeDisabled();
+  await expect(lv).toBeEnabled();
   await expect(lv).toContainText('below required output');
+  const undersizedBefore = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
+  expect(undersizedBefore.radiator.selected.size).not.toBe('Myson Hi-Line LV 7-4');
+  await page.locator('#rad_bath_new_size').selectOption('Myson Hi-Line LV 7-4');
+  selected = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
+  expect(selected.radiator.selected.size).toBe('Myson Hi-Line LV 7-4');
+  expect(selected.radiator.selected.watts).toBeLessThan(selected.radiatorRequirementWatts);
+  expect(selected.totalWatts).toBe(undersizedBefore.totalWatts);
+  const shortfall = Math.ceil(selected.radiatorRequirementWatts - selected.radiator.selected.watts);
+  expect(selected.warnings.join(' ')).toContain('undersized');
+  expect(selected.warnings.join(' ')).toContain(shortfall + ' W shortfall');
+  expect(await page.evaluate(() => buildPrintHtml('Undersized bathroom LV', ['Heat Loss'], 'portrait'))).toContain(shortfall + ' W shortfall');
+  await expect(page.locator('#hl_bath_result')).toContainText(shortfall + ' W shortfall');
+  await page.reload();
+  await page.locator('#radsTab').click();
+  await page.evaluate(() => selectRadiatorRoomV60('bath'));
+  await expect(page.locator('#rad_bath_new_size')).toHaveValue('Myson Hi-Line LV 7-4');
+  await setFields(page, { hl_bath_rad_quantity: '2' });
+  await page.locator('#rad_bath_new_size').selectOption('Myson Hi-Line LV 7-4');
+  await page.locator('#rad_bath_new_size_2').selectOption('Myson Hi-Line LV 7-4');
+  selected = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
+  expect(selected.radiator.selectedFirst.size).toBe('Myson Hi-Line LV 7-4');
+  expect(selected.radiator.selectedSecond.size).toBe('Myson Hi-Line LV 7-4');
+  expect(selected.radiator.selected.watts).toBeLessThan(selected.radiatorRequirementWatts);
+  expect(selected.warnings.join(' ')).toContain('undersized');
+  await page.reload();
+  await page.locator('#radsTab').click();
+  await expect(page.locator('#rad_bath_new_size_2')).toHaveValue('Myson Hi-Line LV 7-4');
   await expect(page.locator('#rad_lounge_new_size option[value="Myson Hi-Line LV 7-4"]')).toHaveCount(0);
 });
 
