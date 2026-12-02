@@ -3,7 +3,7 @@
   'use strict';
   var doc = win.document;
   var openPicker = null;
-  var colours = { stone: '#b7ad9c', brick: '#c97d60', insulation: '#f1d46a', air: '#e7f1f4', block: '#b9c2c4', plaster: '#eee5d8', timber: '#c49b68', panel: '#a8b9c8', cob: '#b99e6f', unknown: '#ccd0d5' };
+  var colours = { stone: '#b7ad9c', brick: '#c97d60', insulation: '#f1d46a', air: '#e7f1f4', block: '#b9c2c4', plaster: '#eee5d8', timber: '#c49b68', panel: '#a8b9c8', membrane: '#64717b', sheathing: '#cda57a', cob: '#b99e6f', unknown: '#ccd0d5' };
   // Diagram, U-value and provenance share the audited catalogue.
   function escape(text) {
     return String(text).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
@@ -51,7 +51,8 @@
     var views = variants(value);
     var rows = views[0].layers;
     function draw(parts, y, height) {
-      var widths = parts.map(function (part) { return part[0] === 'plaster' ? 12 : 48; });
+      // Schematic only: thin membranes and sheathing are not full masonry leaves.
+      var widths = parts.map(function (part) { return part[0] === 'membrane' ? 3 : part[0] === 'sheathing' ? 8 : part[0] === 'plaster' ? 12 : 48; });
       var total = widths.reduce(function (sum, width) { return sum + width; }, 0);
       var scale = 180 / total;
       var x = 10;

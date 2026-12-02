@@ -39,7 +39,7 @@ test('all supported wall options show their U-value, source and source-matched d
   const options = await page.locator('#hl_lounge_wall_type option').evaluateAll(ns => ns.map(n => n.value).filter(Boolean));
   expect(options).toEqual(catalogue.entries.map(e => e.label));
   for (const entry of catalogue.entries.filter(e => !e.custom)) {
-    await set(page, { hl_property_age_band: entry.id === 'timber-rdsap' ? 'H' : entry.id === 'park' ? 'I' : 'C', hl_lounge_wall_type:entry.label });
+    await set(page, { hl_property_age_band:'C', hl_lounge_wall_type:entry.label });
     const resolved = await room(page);
     expect(resolved.complete, entry.label).toBe(true);
     expect(resolved.wallU, entry.label).toBe(entry.u);
@@ -95,9 +95,9 @@ test('an explicitly cleared current wall is not revived from an older supported 
 });
 
 test('scoped RdSAP presets refuse unknown or incompatible construction ages', async ({ page }) => {
-  await setup(page); const timber = catalogue.entries.find(e => e.id === 'timber-rdsap').label;
-  await set(page, { hl_property_age_band:'H', hl_lounge_wall_type:timber }); expect((await room(page)).wallU).toBe(0.4);
-  await set(page, { hl_property_age_band:'F' }); expect((await room(page)).complete).toBe(false);
+  await setup(page); const brick = catalogue.entries.find(e => e.id === 'solid-brick').label;
+  await set(page, { hl_property_age_band:'C', hl_lounge_wall_type:brick }); expect((await room(page)).wallU).toBe(1.7);
+  await set(page, { hl_property_age_band:'H' }); expect((await room(page)).complete).toBe(false);
   await set(page, { hl_property_age_band:'Unknown' }); expect((await room(page)).complete).toBe(false);
-  await set(page, { hl_property_age_band:'H' }); expect((await room(page)).complete).toBe(true);
+  await set(page, { hl_property_age_band:'C' }); expect((await room(page)).complete).toBe(true);
 });

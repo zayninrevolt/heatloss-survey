@@ -1,71 +1,93 @@
-# External-wall preset audit and correction
+# External-wall presets: known-construction restoration
 
-## Scope and decision
+## Decision and scope
 
-All 16 previously selectable external-wall presets were reviewed. Only the two named Open University brick-inner-leaf worked examples remain unchanged. The other 14 old labels remain readable in saved surveys, but are retired from new choices and cannot supply a design U-value until reviewed. This is not a statement that every old number was necessarily wrong: their labels did not establish the material, thickness, date or source assumptions needed to apply them.
+The first audit wrongly retired two previously agreed aerated-block workbook constructions. They are restored as ordinary selectable options with their original labels and unchanged U-values, not a forced manual-U workaround:
 
-The replacement catalogue has 14 choices: 13 rated, explicitly described examples/defaults and one known-U-value route. The implementation is `src/wall-presets.js`; diagram layers, displayed values, assumptions and source text share that catalogue.
+- **Brick, open cavity, 100mm aerated block + 13mm plaster: 0.87 W/m²K.**
+- **Brick, open cavity, 125mm aerated block + 13mm plaster: 0.77 W/m²K.**
+
+Their provenance is explicitly recorded as the user's confirmed heating-design workbook references. This correction does not claim to have independently re-derived them from the supplied Bosch lightweight-concrete-block example. The two block materials and their ratings remain distinct.
+
+The catalogue now has **17 choices: 16 rated constructions/reference defaults and one known-U route**. It retains the supported stone, solid-brick, solid-wall insulation, brick/brick cavity, Bosch lightweight-block and cob entries without changing their U-values. Three explicit brick thicknesses and two manufacturer timber-frame examples extend the list without importing a large trade catalogue.
+
+Coverage includes solid masonry and brick-inner-leaf cavities applicable to period/interwar English houses, later brick/block cavities, retrofitted solid walls and specified brick-clad timber frames. It is not an exhaustive material catalogue. Neither a property's age nor an illustration proves its hidden wall construction.
 
 ## Source basis
 
-BRE RdSAP 10 section 5.4 uses country-specific wall tables, while sections 5.6–5.8 require the relevant stone/brick thickness and added-insulation resistance. A wall construction category does not establish one universal U-value. The table's date ranges, country and insulation conditions must be respected.[2]
+RdSAP section 5.7 / Table 13 supplies thickness-specific solid-brick defaults for age bands A–E. Sections 5.6 and 5.8 supply the retained stone equation and added-insulation resistance rules. Keep those defaults' age, thickness and lining restrictions visible and enforce them during resolution.[2]
 
-The two Open University brick/brick cavity entries remain published worked examples, not general cavity-wall defaults.[3]
+The current MCS external-wall reference also points to location-dependent RdSAP Tables 6–10. That does not make this application a complete RdSAP or MCS implementation, and it does not turn a category-and-age default into a verified physical build-up.[4]
 
-Two additional, reproducible examples come from the supplied **Worcester Bosch L3 Low temperature heating and hot water system design**, reference **WBTA-000061-001-042024d**, and its handbook **WBTA-000060-001-042024c**, pages 8–9. The filled teaching slides supply the conductivity values and rounded outputs; the blank handbook alone does not supply all answers. These documents describe **lightweight concrete block**, which is not an interchangeable specification for an unspecified aerated block.
+The two Open University worked examples retain their own brick dimensions, finishes and insulation specification.[3] The supplied Worcester Bosch documents remain the source of the separate lightweight-concrete-block examples, not substitutes for the user's aerated-block presets.
 
-## Replacement rated choices
+ROCKWOOL's Timber Frame Slab datasheet provides two specific brick-clad frame examples, with published insulation/stud depths, membranes and service-zone assumptions. Its figures and tables were inspected; the app draws its own schematic rather than copying manufacturer illustrations.[1]
 
-All U-values below are in W/m²K. Derived values retain full precision in the calculation and are displayed to two decimal places.
+## Current rated choices
 
-- **500mm sandstone/limestone, uninsulated, before 1976:** `54.876 × 500^-0.561 = 1.6798104358565689`. BRE section 5.6 / Table 12, age bands A–E. Not granite, another thickness, dry-lined or insulated stonework.[2]
-- **225mm solid brick, uninsulated, before 1976:** **1.70**. BRE Table 13's 200–280mm category, represented by 225mm; no dry lining or added insulation.[2]
-- **That 225mm solid brick plus 50mm added insulation:** `1 / (1/1.7 + 1.5) = 0.4788732394366197`. BRE sections 5.7–5.8 and Table 14, lambda 0.040 W/mK, before 1976. The added resistance is the prescribed Table 14 value, not merely insulation thickness divided by conductivity.[2]
-- **That 225mm solid brick plus 100mm added insulation:** `1 / (1/1.7 + 2.75) = 0.29955947136563876`, with the same source conditions.[2]
-- **115mm brick / unfilled cavity / 115mm brick / 13mm plaster:** **1.49**, Open University Activity 7(a), Table 7.[3]
-- **115mm brick / 50mm full mineral-wool cavity fill / 115mm brick / 13mm plaster:** **0.52**, Open University Activity 7(b), Table 8; insulation conductivity 0.035 W/mK.[3]
-- **100mm brick / 50mm open cavity / 125mm lightweight concrete block / 13mm dense plaster:** **0.86**, the supplied Bosch worked example's published rounded output. Conductivities are brick 0.84, block 0.190 and plaster 0.570 W/mK; cavity resistance 0.18 and Rsi/Rso 0.120/0.060 m²K/W. Direct unrounded layer arithmetic gives 0.8622552621342439; the preset deliberately uses the published rounded 0.86.
-- **The same Bosch build-up with 50mm bead fill:** **0.39**, its published rounded output; bead conductivity 0.032 W/mK. Direct unrounded arithmetic gives 0.39335244230954075. This is not a universal rating for bead-filled cavities.
-- **Timber frame as built, England, 1983–2002:** **0.40**, BRE Table 6, G–I. This is a recognised age/category survey default, not a calculation from the illustrative brick/cavity/frame/plasterboard diagram. The table does not specify an insulation thickness or stud fraction.[2]
-- **System build as built, England, before 1967:** **2.00**, BRE Table 6, A–D. Confirmed system-build category, not an invented concrete/steel/timber specification.[2]
-- **System build with confirmed 100mm added internal OR external insulation, England, before 1976:** **0.35**, BRE Table 6, A–E. Not applicable to an unknown insulation thickness.[2]
-- **Cob as built, England, before 1983:** **0.80**, BRE Table 6, A–F. Not a universal earth-wall rating or a retrofitted-wall value.[2]
-- **Park home as built, 1996–2005:** **0.70**, BRE Tables 1 and 11, park-home band I. Park-home age ranges are not interchangeable with the app's ordinary dwelling age bands.[2]
+All U-values are W/m²K. Derived values retain full calculation precision and display to two decimal places.
 
-Scoped defaults refuse an unknown or incompatible recorded construction age. Where an ordinary dwelling band straddles a source boundary, a valid recorded exact year can resolve it. This is an explicit, labelled reference selection, not a general rule inferring every wall's materials from the property's age.
+### Solid masonry and retrofit insulation
 
-For other ages, countries, systems, thicknesses or documented manufacturer constructions, use **Known wall U-value with source**. It requires a finite whole-wall U-value within the existing app's 0.05–5 validation range and a nonblank source/assumption record. A source entry is a surveyor record, not independent validation by the app.
+- **500mm sandstone/limestone, before 1976:** `54.876 × 500^-0.561 = 1.6798104358565689`, section 5.6 / Table 12. Not granite, arbitrary stone thicknesses, dry-lined or insulated stonework.[2]
+- **102mm single-leaf brick, before 1976:** **2.50**, Table 13's up-to-200mm default. It is not the same construction as a full-thickness solid brick wall.[2]
+- **225mm solid brick, before 1976:** **1.70**, Table 13's 200–280mm category.[2]
+- **330mm solid brick, before 1976:** **1.40**, Table 13's 280–420mm category.[2]
+- **450mm solid brick, before 1976:** **1.10**, Table 13's over-420mm category.[2]
+- **225mm solid brick plus 50mm added insulation, before 1976:** `1 / (1/1.7 + 1.5) = 0.4788732394366197`. The added resistance is Table 14's prescribed value for lambda 0.040, not simply slab thickness divided by conductivity.[2]
+- **225mm solid brick plus 100mm added insulation, before 1976:** `1 / (1/1.7 + 2.75) = 0.29955947136563876`, under the same source conditions.[2]
 
-## Disposition of the old choices
+These are deliberately selected defaults, not automatic guesses from the house's age. Their no-dry-lining/added-insulation conditions remain visible; the retrofit drawings show internal OR external insulation, not both simultaneously.
 
-The old generic solid stone (1.70), solid brick (2.10), added 50/100mm insulation (0.55/0.32), cavity unfilled/insulated (1.60/0.55), modern insulated (0.28), timber frame (0.40), system build uninsulated/insulated (2.00/0.35), cob (0.80) and park home (0.70) labels are retired. Some numbers match particular published cases, but none of those old labels recorded enough scope to apply that case safely.
+### Cavity masonry
 
-The old **100/125mm aerated-block** references (0.87/0.77) are also retained as review-required historical labels, not silently renamed to the Bosch lightweight-block examples. Their exact numeric/material specification could not be independently established from the supplied documents in this audit. The user's earlier longhand figures are not declared false. They can be recorded deliberately through the known-U route with the corresponding workbook/table/calculation evidence. The Bosch lightweight-block numbers must not be substituted merely because the diagrams look similar.
+- **115mm brick / unfilled cavity / 115mm brick / 13mm dense plaster:** **1.49**, Open University Activity 7(a), Table 7.[3]
+- **115mm brick / 50mm full mineral-wool fill / 115mm brick / 13mm dense plaster:** **0.52**, Activity 7(b), Table 8; insulation lambda 0.035 W/mK.[3]
+- **Brick / unfilled cavity / 100mm standard aerated block / 13mm plaster:** **0.87**, the user's previously agreed workbook reference, restored unchanged.
+- **Brick / unfilled cavity / 125mm standard aerated block / 13mm plaster:** **0.77**, the user's previously agreed workbook reference, restored unchanged.
+- **100mm brick / 50mm open cavity / 125mm lightweight concrete block / 13mm dense plaster:** **0.86**, the supplied Bosch example's published rounded output. Brick lambda 0.84, block 0.190, plaster 0.570 W/mK; cavity resistance 0.18, Rsi/Rso 0.120/0.060 m²K/W. Direct layer arithmetic is 0.8622552621342439; the selected reference uses 0.86.
+- **That Bosch build-up with 50mm bead fill:** **0.39**, its published rounded output; bead lambda 0.032 W/mK. Direct layer arithmetic is 0.39335244230954075. Not a generic bead-filled-cavity rating.
 
-No old selection is automatically mapped to a newly specified construction. An old wall label remains visible as **Review required**, is preserved on reload/JSON round trips, and blocks active exposed-wall sizing until resolved. The previous number is not applied as if it had been validated.
+A change of inner-leaf material, block conductivity, plasterboard instead of wet plaster, or insulation is a different construction. Do not silently substitute the Bosch block examples for the agreed aerated-block walls.
 
-## Saved-data and report safety
+### Specified timber-frame examples
 
-- Calculation-data version advances from 4 to **5**; schema remains 4.
-- Pre-audit wall inputs receive a calculation review notice without modifying their recorded labels or geometry.
-- Legacy `wall_preset` aliases are copied to the current key only when that current key is absent. Explicit blanks are respected and cannot be revived from stale aliases.
-- Review-required walls stay unresolved after autosave advances the method stamp; the persistent per-room warning derives from the still-recorded unsupported label.
-- A new survey no longer silently preselects a specific insulated wall.
-- Known U-value and evidence fields are saved and copied together with property construction defaults. Existing values require the normal replacement confirmation.
-- Completed-room print cells include the U-value source and assumptions. Started incomplete rooms also print their review warnings, so an unresolved old wall cannot disappear from the assumptions report.
-- The default catalogue is not a complete standards-compliant wall U-value calculator, RdSAP engine, certification or verification of hidden construction.
+- **Brick-clad frame, 140mm Timber Frame Slab in 140mm studs, no service void:** **0.28**, Figure 1 / page 3, with standard vapour-control and breather membranes and a 50mm clear cavity.[1]
+- **Brick-clad frame, 90mm Timber Frame Slab in the published 89mm studs, 25mm service void:** **0.36**, Figure 2 / page 4, with standard membranes.[1]
+
+The manufacturer's tables use insulation lambda **0.034 W/mK**, **15% timber bridging** and stud lambda **0.12 W/mK**. Brick cladding, OSB and plasterboard are identified in the figures; their thicknesses are not stated in this datasheet and have not been invented in the app. These are the manufacturer's reference details, not ratings for every frame of the same age. Reflective membranes, other products, different service zones or altered layers require their own applicable documented whole-wall U-value.[1]
+
+### Other retained known material
+
+- **Cob, as built before 1983, England:** **0.80**, RdSAP Table 6, A–F. A recognised default for confirmed cob in that age range, not all earth walls or retrofitted cob.[2]
+
+## Unidentified constructions and saved-data safety
+
+The generic system-build, system-build-plus-insulation, park-home and as-built timber-frame choices are not automatic rated options because their panel/frame/insulation build-ups are unidentified. Their old raw labels remain readable and review-required in existing surveys. They are not automatically mapped to the new manufacturer timber-frame examples.
+
+Other vague historical labels remain retired. A retained raw label is not permission to keep applying an unsubstantiated number. The two restored aerated-block labels are exceptions because they are established specified workbook references, not unidentified generic materials.
+
+- Existing supported choices retain their labels and numeric ratings.
+- A saved survey using either restored aerated-block label resolves to its original 0.87/0.77 without user-entered U or automatic construction substitution.
+- Unsupported raw labels survive reload/JSON import in disabled review-required options; persistent room warnings block active wall sizing until resolved.
+- Schema **4** and calculation-method **5** are unchanged: this restoration adds selectable references rather than re-rating or remapping a supported known construction. The existing review mechanism continues to handle unsupported selections.
+- New surveys do not silently preselect an external wall.
+- **Known wall U-value with source** remains available for other documented constructions. It requires a finite 0.05–5 U-value and a nonblank evidence/assumption record; the app does not independently validate an entered citation.
+- Property defaults copy a known U-value and its evidence together. Existing choices retain the normal replacement confirmation.
+- Printed assumptions include the source and applicability; unresolved started rooms retain their review warnings.
 
 ## Verification contract
 
-`test/wall-presets.test.js` checks catalogue scope, source metadata, formula outputs, incompatible/unknown ages, the park-home boundary and fail-closed retired labels. `test/persistence.test.js` checks the version-5 review, unchanged input labels, idempotence and alias preservation. `test/browser/wall-preset-audit.spec.js` drives the actual UI, independent U × area × temperature-difference change, known-U evidence requirement, property-default copying, report content and retired-survey reload. Existing wall-picker, brick-cavity, radiator, saved-survey and whole-app suites remain required.
+`test/known-wall-restoration.test.js` pins the agreed labels/ratings, specified material layers, period brick defaults, manufacturer frame details and exclusion of unidentified categories. `test/browser/known-wall-restoration.spec.js` checks enabled saved selections, independent U × opaque area × temperature-difference changes, reload/JSON import, printed provenance and property defaults. Existing audit, wall-picker, brick-inner-leaf, radiator, persistence and full browser suites remain required.
 
-Numerical fixtures unrelated to this audit now select a documented construction rather than relying on the old automatic cavity assumption. The realistic two-storey oracle states its selected U-values explicitly; its deliberately controlled 0.32 case uses the known-U route with a synthetic-fixture source. These fixtures are not evidence about real properties.
+The visual picker keeps the native SELECT as the only calculation/storage value. Its original SVG schematic distinguishes thin membranes and OSB from thick masonry layers. Manufacturer and trade illustrations/catalogue exports are not committed or republished.
 
 ## Supplied training documents
 
-Worcester Bosch WBTA-000061-001-042024d and WBTA-000060-001-042024c, open/filled cavity examples and handbook pages 8–9. Original documents are retained privately, not republished with the app.
+Worcester Bosch WBTA-000061-001-042024d and handbook WBTA-000060-001-042024c, open/filled cavity examples and handbook pages 8–9. Original supplied documents are retained privately, not republished with the app. The restored aerated-block presets additionally retain the user's previously confirmed workbook provenance.
 
 Sources:
-[2] https://bregroup.com/documents/d/bre-group/rdsap-10-specification-10-06-2025 | BRE RdSAP 10 specification, June 2025
-[3] https://www.open.edu/openlearn/nature-environment/energy-buildings/content-section-3.2.6 | Open University: multilayer wall worked examples
-
+[1] https://www.rockwool.com/siteassets/rw-uk/downloads/datasheets/timber-frame-slab-datasheet.pdf | ROCKWOOL Timber Frame Slab, typical wall U-values
+[2] https://bregroup.com/documents/d/bre-group/rdsap-10-specification-10-06-2025 | BRE RdSAP 10: England wall and thickness defaults
+[3] https://www.open.edu/openlearn/nature-environment/energy-buildings/content-section-3.2.6 | Open University: brick-inner-leaf cavity worked examples
+[4] https://heatloadcalculator.mcscertified.com/docs/reference-sources/u-values | MCS: U-value reference sources
