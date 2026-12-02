@@ -128,6 +128,48 @@ test('Saved Surveys replaces absent legacy fields and rejects invalid jobs witho
   await expect.poll(() => signaturePixels(page)).toEqual([[0, 0, 0, 0], [0, 0, 0, 0]]);
 });
 
+test('bathroom replacement always lists the Myson LV without silently recommending an unsuitable output', async ({ page }) => {
+  const bath = Object.fromEntries(Object.entries(base).map(([key, value]) => [key.replace('lounge', 'bath'), value]));
+  await setFields(page, { ...bath, hl_radiator_temperature: '75', rad_bath_len: '2', rad_bath_wid: '2',
+    hl_bath_indoor_temp: '22', hl_bath_floor_type: 'Heated room below', hl_bath_loft_type: 'Heated room above' });
+  await page.evaluate(() => selectRadiatorRoomV60('bath'));
+  const lv = page.locator('#rad_bath_new_size option[value="Myson Hi-Line LV 7-4"]');
+  await expect(lv).toHaveCount(1);
+  await expect(lv).toBeEnabled();
+  await expect(lv).toContainText('oversized');
+  const before = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
+  expect(before.radiator.selected.size).not.toBe('Myson Hi-Line LV 7-4');
+  await page.locator('#rad_bath_new_size').selectOption('Myson Hi-Line LV 7-4');
+  let selected = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
+  expect(selected.radiator.selected.size).toBe('Myson Hi-Line LV 7-4');
+  expect(selected.totalWatts).toBe(before.totalWatts);
+  expect(selected.warnings.join(' ')).toMatch(/oversize/i);
+  expect(await page.evaluate(() => buildPrintHtml('Bathroom LV', ['Heat Loss'], 'portrait'))).toContain('Myson Hi-Line LV 7-4');
+  await page.reload();
+  await page.locator('#radsTab').click();
+  await expect(page.locator('#rad_bath_new_size')).toHaveValue('Myson Hi-Line LV 7-4');
+  await setFields(page, { hl_bath_rad_quantity: '2' });
+  await page.evaluate(() => selectRadiatorRoomV60('bath'));
+  await expect(lv).toHaveCount(1);
+  await expect(page.locator('#rad_bath_new_size_2 option[value="Myson Hi-Line LV 7-4"]')).toHaveCount(1);
+  await page.locator('#rad_bath_new_size').selectOption('Myson Hi-Line LV 7-4');
+  selected = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
+  expect(selected.radiator.selectedFirst.size).toBe('Myson Hi-Line LV 7-4');
+  expect(selected.radiator.selected.watts).toBeGreaterThanOrEqual(selected.radiatorRequirementWatts);
+  await setFields(page, { hl_bath_rad_quantity: '1', hl_radiator_temperature: '45' });
+  await expect(lv).toHaveCount(1);
+  await expect(lv).toBeDisabled();
+  await expect(lv).toContainText('output unverified');
+  selected = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
+  expect(selected.radiator.selected?.size).not.toBe('Myson Hi-Line LV 7-4');
+  await setFields(page, { hl_radiator_temperature: '75', rad_bath_len: '8', rad_bath_wid: '8',
+    hl_bath_wall_type: 'Solid brick, uninsulated' });
+  await expect(lv).toHaveCount(1);
+  await expect(lv).toBeDisabled();
+  await expect(lv).toContainText('below required output');
+  await expect(page.locator('#rad_lounge_new_size option[value="Myson Hi-Line LV 7-4"]')).toHaveCount(0);
+});
+
 test('Saved Surveys swaps both signed jobs through hidden tabs and does not mix job identities', async ({ page }) => {
   const create = async (name, colors) => {
     await setFields(page, { site_address: 'Synthetic ' + name, r_job: name });

@@ -1877,6 +1877,33 @@
     return match ? match[1] : String(selection || '');
   }
 
+  // Keep the bathroom LV discoverable without treating it as an automatic
+  // recommendation or inventing capacity outside the manufacturer's tables.
+  function bathroomLvDisplayOptions(options, requiredWatts, deltaT, filters, roomName, otherWatts) {
+    if (!roomIsBathroom(roomName)) return options;
+    var model = MYSON_FAN_CONVECTOR_MODELS.find(function (row) { return row.bathroomOnly; });
+    var publishedOutput = window.MysonFanConvectors.output(model.size, deltaT);
+    var watts = publishedOutput === null ? 0 : publishedOutput * (Number(filters.outputFactor) || 1);
+    var combined = watts + (Number(otherWatts) || 0);
+    var reason = publishedOutput === null ? 'output unverified at this design temperature'
+      : (filters.maxHeight && model.height > filters.maxHeight) ||
+        (filters.maxWidth && model.width > filters.maxWidth) ||
+        (filters.panelType && filters.panelType !== 'Any')
+        ? 'does not fit recorded size/type limits'
+        : combined < requiredWatts ? 'below required output' : '';
+    var lv = Object.assign({}, model, {
+      watts: watts, unitWatts: watts, ratedWatts: model.wattsAtDt50,
+      quantity: 1, manufacturer: 'Myson', fanConvector: true,
+      bathroomLvChoice: true, outputUnverified: publishedOutput === null,
+      unavailableReason: reason, disabled: Boolean(reason),
+      oversizePercent: Math.max(0, (combined / requiredWatts - 1) * 100),
+      oversizeAlternative: combined > requiredWatts * 1.5 + 0.01
+    });
+    var existing = options.find(function (option) { return option.size === model.size; });
+    if (existing) lv = Object.assign({}, existing, lv);
+    return options.filter(function (option) { return option.size !== model.size; }).concat(lv);
+  }
+
   // The recorded existing radiator is a summary object, not a catalogue row, so it
   // may carry no height/width of its own. Both are needed for the dropdown's
   // height grouping and sorting, so recover them from the size label when absent.
@@ -2020,14 +2047,17 @@
       var manualSecond = currentSecondField && currentSecondField.dataset.userSelected === 'yes';
       if (!usesTwo) {
         displayOptions = window.RadiatorSizing.closestReplacementChoices(requiredWatts, options, catalogue);
+        displayOptions = bathroomLvDisplayOptions(displayOptions, requiredWatts, deltaT, filters, roomName);
         var manualSingle = manualFirst && displayOptions.find(function (option) {
-          return option.size === currentFirstSize;
+          return option.size === currentFirstSize && !option.disabled;
         });
         if (manualSingle) selected = selectedFirst = manualSingle;
       } else {
         displayOptions = window.RadiatorSizing.closestPairChoices(requiredWatts, options, catalogue);
+        displayOptions = bathroomLvDisplayOptions(displayOptions, requiredWatts, deltaT, filters,
+          roomName, selectedSecond && selectedSecond.watts);
         var manualPairFirst = (manualFirst || manualSecond) && displayOptions.find(function (option) {
-          return option.size === currentFirstSize;
+          return option.size === currentFirstSize && !option.disabled;
         });
         var displayedFirst = manualPairFirst || selectedFirst;
         if (displayedFirst) {
@@ -2037,10 +2067,12 @@
           });
           displaySecondOptions = window.RadiatorSizing.closestReplacementChoices(
             requiredWatts, normalPartners, catalogue, { otherWatts: displayedFirst.watts });
+          displaySecondOptions = bathroomLvDisplayOptions(displaySecondOptions, requiredWatts, deltaT,
+            filters, roomName, displayedFirst.watts);
           if (manualPairFirst) {
             var displayedSecond = displaySecondOptions.find(function (option) {
-              return option.size === currentSecondSize;
-            }) || displaySecondOptions.reduce(function (closest, option) {
+              return option.size === currentSecondSize && !option.disabled;
+            }) || displaySecondOptions.filter(function (option) { return !option.disabled; }).reduce(function (closest, option) {
               return !closest || option.watts < closest.watts ? option : closest;
             }, null);
             if (displayedSecond) {
@@ -2057,6 +2089,13 @@
           }
         }
       }
+    }
+    if (requiredWatts > 0 && !validTemperature) {
+      displayOptions = bathroomLvDisplayOptions(displayOptions, requiredWatts, deltaT, filters, roomName);
+    }
+    if (requiredWatts > 0 && usesTwo && !displaySecondOptions.length) {
+      displaySecondOptions = bathroomLvDisplayOptions(displaySecondOptions, requiredWatts, deltaT, filters,
+        roomName, selectedFirst && selectedFirst.watts);
     }
     return {
       flow: flow,
@@ -2989,7 +3028,9 @@
   }
 
   function radiatorOptionLabel(option, requiredWatts, individual) {
+    if (option.outputUnverified) return option.size + ' | ' + option.unavailableReason;
     var label = option.size + ' | ' + (option.watts / 1000).toFixed(2) + ' kW';
+    if (option.unavailableReason) return label + ' | ' + option.unavailableReason;
     if (option.minimumSizeFallback) label += ' | minimum size';
     if (option.existingReplacement) label += ' | existing size';
     if (option.oversizeAlternative || (!individual && option.watts > requiredWatts * 1.5 + 0.01)) {
@@ -3027,12 +3068,13 @@
       var choice = document.createElement('option');
       choice.value = option.size;
       choice.textContent = radiatorOptionLabel(option, requiredWatts, individual);
-      choice.dataset.watts = option.watts.toFixed(2);
+      choice.disabled = Boolean(option.disabled);
+      if (!option.outputUnverified) choice.dataset.watts = option.watts.toFixed(2);
       groups[option.height].appendChild(choice);
     });
     if (selectedSize && (selectedSize === NO_NEW_RADIATOR_SELECTION ||
         (options || []).some(function (option) {
-          return option.size === selectedSize;
+          return option.size === selectedSize && !option.disabled;
         }))) {
       field.value = selectedSize;
     }
@@ -3682,13 +3724,21 @@
     if (result.radiator && !result.radiator.temperatureWarning && result.radiatorRequirementWatts > 0) {
       var displayedChoices = result.radiator.displayOptions || result.radiator.options;
       var normalSizes = new Set(result.radiator.options.map(function (option) { return option.size; }));
-      var extraChoices = displayedChoices.filter(function (option) { return !normalSizes.has(option.size); }).length;
+      var extraChoices = displayedChoices.filter(function (option) {
+        return !normalSizes.has(option.size) && !option.bathroomLvChoice;
+      }).length;
+      if (displayedChoices.some(function (option) { return option.bathroomLvChoice; })) {
+        radiatorHtml += '<div class="hl-radiator-result"><small>Myson Hi-Line LV 7-4 is always listed for bathrooms. ' +
+          'An undersized or unverified option stays visible but cannot be selected; oversized choices require deliberate selection.</small></div>';
+      }
       if (extraChoices) radiatorHtml += '<div class="hl-radiator-result"><small>' +
         extraChoices + ' additional closest-output alternative(s) are offered to provide at least four choices. ' +
         'Options beyond the 50% oversize limit are labelled; the automatic recommendation is unchanged.</small></div>';
-      if (displayedChoices.length < 4) radiatorHtml += '<div class="hl-radiator-result"><small>' +
-        'Fewer than four adequate choices fit the available catalogue and recorded size limits; ' +
-        'no undersized or unsupported model has been added.</small></div>';
+      if (displayedChoices.filter(function (option) { return !option.disabled; }).length < 4) {
+        radiatorHtml += '<div class="hl-radiator-result"><small>' +
+          'Fewer than four adequate choices fit the available catalogue and recorded size limits; ' +
+          'no undersized or unsupported model is selectable.</small></div>';
+      }
     }
     if (summary) {
       summary.textContent = result.existingRadiatorAdequate
