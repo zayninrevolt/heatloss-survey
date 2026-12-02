@@ -1,5 +1,205 @@
 const { test, expect } = require('@playwright/test');
 
+async function signaturePixels(page) {
+  return page.evaluate(() => ['tenantSigPadV35', 'surveyorSigPadV35'].map(id => {
+    const canvas = document.getElementById(id);
+    return Array.from(canvas.getContext('2d').getImageData(25, 25, 1, 1).data);
+  }));
+}
+
+async function openSavedJob(page, name) {
+  await page.evaluate(() => showSurveyPanelV57());
+  await page.locator('.survey-item-v57').filter({
+    has: page.locator('.v57-item-name', { hasText: name })
+  }).getByRole('button', { name: 'Open', exact: true }).click();
+}
+
+async function drawTestSignatures(page, colors) {
+  await page.locator('#profileTab').click();
+  await expect.poll(() => page.evaluate(() => Boolean(window._sigRestoreInProgressV57))).toBe(false);
+  await page.evaluate(colors => {
+    ['tenantSigPadV35', 'surveyorSigPadV35'].forEach((id, index) => {
+      const canvas = document.getElementById(id);
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = colors[index];
+      ctx.fillRect(20, 20, 40, 20);
+    });
+    persistSignatureCanvases();
+    update();
+  }, colors);
+}
+
+test('Saved Surveys clears previous canvas signatures when the loaded job is unsigned', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await setFields(page, { site_address: 'Synthetic Unsigned Job', r_job: 'UNSIGNED' });
+  await page.evaluate(() => saveSurveyAsNewV76());
+  await setFields(page, { site_address: 'Synthetic Signed Job', r_job: 'SIGNED' });
+  await drawTestSignatures(page, ['red', 'green']);
+  await page.evaluate(() => saveSurveyAsNewV76());
+  await openSavedJob(page, 'Synthetic Unsigned Job');
+  await expect.poll(() => signaturePixels(page)).toEqual([[0, 0, 0, 0], [0, 0, 0, 0]]);
+  await expect.poll(() => page.evaluate(() => Boolean(window._sigRestoreInProgressV57))).toBe(false);
+  await page.evaluate(() => { persistSignatureCanvases(); update(); });
+  await expect(page.locator('#p_tenant_sig')).toHaveValue('');
+  await expect(page.locator('#p_surveyor_sig')).toHaveValue('');
+  expect(await page.evaluate(() => {
+    const data = getData();
+    const print = buildPrintHtml('Unsigned', ['Profile'], 'portrait');
+    return { tenant: data.p_tenant_sig, surveyor: data.p_surveyor_sig,
+      hasSignatureImage: /<img[^>]+src="data:image\//.test(print) };
+  })).toEqual({ tenant: '', surveyor: '', hasSignatureImage: false });
+  await page.reload();
+  await page.locator('#profileTab').click();
+  await expect(page.locator('#p_tenant_sig')).toHaveValue('');
+  await expect(page.locator('#p_surveyor_sig')).toHaveValue('');
+  expect(errors).toEqual([]);
+});
+
+test('Saved Surveys keeps later edits and newly drawn signatures in the active named job', async ({ page }) => {
+  await setFields(page, { site_address: 'Synthetic In-progress Job', r_job: 'PROGRESS' });
+  const id = await page.evaluate(() => { saveSurveyAsNewV76(); return _activeSurveyIdV57; });
+  const original = await page.evaluate(id => localStorage.getItem('surveyDataV57_' + id), id);
+  await setFields(page, { rad_lounge_len: '7', rad_lounge_new_loc: 'Edited after first save', mat_clock_loc: 'New cupboard' });
+  await drawTestSignatures(page, ['red', 'green']);
+  await expect.poll(() => page.evaluate(id => {
+    const data = JSON.parse(localStorage.getItem('surveyDataV57_' + id));
+    return { length: data.rad_lounge_len, location: data.rad_lounge_new_loc,
+      clock: data.mat_clock_loc, signed: Boolean(data.p_tenant_sig && data.p_surveyor_sig) };
+  }, id)).toEqual({ length: '7', location: 'Edited after first save', clock: 'New cupboard', signed: true });
+  expect(await page.evaluate(id => localStorage.getItem('surveyRecoveryV77_' + id), id)).toBe(original);
+  await page.evaluate(() => showSurveyPanelV57());
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export previous copy', exact: true }).click();
+  const download = await downloadPromise;
+  expect(await require('node:fs/promises').readFile(await download.path(), 'utf8')).toBe(original);
+  await page.getByRole('button', { name: 'Close saved surveys', exact: true }).click();
+  const expected = await page.evaluate(() => getData());
+  // A separate imported draft must not autosave over the existing named job.
+  const other = { ...expected, site_address: 'Synthetic Other Job', r_job: 'OTHER',
+    rad_lounge_len: '2', rad_lounge_new_loc: 'Other position', p_tenant_sig: '', p_surveyor_sig: '' };
+  await page.locator('#loadFile').setInputFiles({ name: 'other.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(other)) });
+  await page.evaluate(() => saveSurveyAsNewV76());
+  await openSavedJob(page, 'Synthetic In-progress Job');
+  await expect(page.locator('#rad_lounge_len')).toHaveValue('7');
+  await expect(page.locator('#rad_lounge_new_loc')).toHaveValue('Edited after first save');
+  await expect.poll(() => signaturePixels(page)).toEqual([[255, 0, 0, 255], [0, 128, 0, 255]]);
+  const actual = await page.evaluate(() => getData());
+  for (const key of Object.keys(expected).filter(key => !['_tenant_sig', '_surveyor_sig'].some(suffix => key.endsWith(suffix)))) {
+    expect(actual[key], key).toEqual(expected[key]);
+  }
+  await page.reload();
+  await expect(page.locator('#rad_lounge_len')).toHaveValue('7');
+  await page.locator('#profileTab').click();
+  await expect.poll(() => signaturePixels(page)).toEqual([[255, 0, 0, 255], [0, 128, 0, 255]]);
+});
+
+test('Saved Surveys replaces absent legacy fields and rejects invalid jobs without switching identity', async ({ page }) => {
+  await setFields(page, { site_address: 'Synthetic Current Job', r_job: 'CURRENT', site_customer: 'Synthetic current customer' });
+  await drawTestSignatures(page, ['red', 'green']);
+  const active = await page.evaluate(() => { saveSurveyAsNewV76(); return _activeSurveyIdV57; });
+  const badId = await page.evaluate(() => {
+    const id = 'sv_invalid_fixture';
+    const data = { ...getData(), _calcMethodVersion: 999, site_address: 'Synthetic Invalid Job' };
+    localStorage.setItem('surveyDataV57_' + id, JSON.stringify(data));
+    const manifest = JSON.parse(localStorage.getItem('surveyManifestV57'));
+    manifest.push({ id, name: 'Synthetic Invalid Job', date: new Date().toISOString(), checks: 0 });
+    localStorage.setItem('surveyManifestV57', JSON.stringify(manifest));
+    return id;
+  });
+  const before = await page.evaluate(() => getData());
+  const dialogs = [];
+  page.on('dialog', async dialog => { dialogs.push(dialog.message()); await dialog.dismiss(); });
+  await page.evaluate(id => loadSurveyFromListV57(id), badId);
+  expect(dialogs.join(' ')).toMatch(/could not load.*newer/i);
+  expect(await page.evaluate(() => _activeSurveyIdV57)).toBe(active);
+  expect(await page.evaluate(() => getData())).toEqual(before);
+  const legacyId = await page.evaluate(() => {
+    const id = 'sv_legacy_fixture';
+    localStorage.setItem('surveyDataV57_' + id, JSON.stringify({ site_address: 'Synthetic Legacy Job', r_job: 'LEGACY' }));
+    return id;
+  });
+  await page.evaluate(id => loadSurveyFromListV57(id), legacyId);
+  await expect(page.locator('#site_customer')).toHaveValue('');
+  await expect(page.locator('#p_tenant_sig')).toHaveValue('');
+  await expect(page.locator('#p_surveyor_sig')).toHaveValue('');
+  await expect.poll(() => signaturePixels(page)).toEqual([[0, 0, 0, 0], [0, 0, 0, 0]]);
+});
+
+test('Saved Surveys swaps both signed jobs through hidden tabs and does not mix job identities', async ({ page }) => {
+  const create = async (name, colors) => {
+    await setFields(page, { site_address: 'Synthetic ' + name, r_job: name });
+    await drawTestSignatures(page, colors);
+    return page.evaluate(() => { saveSurveyAsNewV76(); return { id: _activeSurveyIdV57, raw: localStorage.getItem('surveyDataV57_' + _activeSurveyIdV57) }; });
+  };
+  const alpha = await create('Alpha Signed', ['red', 'green']);
+  const beta = await create('Beta Signed', ['blue', 'black']);
+  expect(await page.evaluate(id => localStorage.getItem('surveyDataV57_' + id), alpha.id)).toBe(alpha.raw);
+  for (const [name, pixels] of [
+    ['Alpha Signed', [[255, 0, 0, 255], [0, 128, 0, 255]]],
+    ['Beta Signed', [[0, 0, 255, 255], [0, 0, 0, 255]]]
+  ]) {
+    await page.locator('#radsTab').click();
+    await openSavedJob(page, 'Synthetic ' + name);
+    // A save before the hidden canvases repaint must use the loaded signatures.
+    await page.evaluate(() => saveSurveyToListV57());
+    await page.locator('#profileTab').click();
+    await expect.poll(() => signaturePixels(page)).toEqual(pixels);
+    const exportedPixels = await page.evaluate(async () => {
+      const data = getData();
+      return Promise.all(['p_tenant_sig', 'p_surveyor_sig'].map(key => new Promise(resolve => {
+        const image = new Image();
+        image.onload = () => {
+          const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+          const ctx = canvas.getContext('2d'); ctx.drawImage(image, 0, 0);
+          resolve(Array.from(ctx.getImageData(25, 25, 1, 1).data));
+        };
+        image.src = data[key];
+      })));
+    });
+    expect(exportedPixels).toEqual(pixels);
+  }
+  // Queue several restores in a single turn; an older image/retry must not win.
+  await page.evaluate(({ alpha, beta }) => {
+    loadSurveyFromListV57(alpha); loadSurveyFromListV57(beta); loadSurveyFromListV57(alpha);
+  }, { alpha: alpha.id, beta: beta.id });
+  await expect.poll(() => signaturePixels(page)).toEqual([[255, 0, 0, 255], [0, 128, 0, 255]]);
+  await expect(page.locator('#site_address')).toHaveValue('Synthetic Alpha Signed');
+});
+
+test('Saved Surveys leaves a same-identity imported draft separate from its named snapshot', async ({ page }) => {
+  await setFields(page, { site_address: 'Synthetic Import Boundary', r_job: 'IMPORT-BOUNDARY' });
+  const saved = await page.evaluate(() => { saveSurveyAsNewV76(); return { id: _activeSurveyIdV57, data: getData(), raw: localStorage.getItem('surveyDataV57_' + _activeSurveyIdV57) }; });
+  await page.locator('#loadFile').setInputFiles({ name: 'same-job-draft.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...saved.data, rad_lounge_len: '9' })) });
+  await setFields(page, { rad_lounge_new_loc: 'Draft-only position' });
+  expect(await page.evaluate(id => localStorage.getItem('surveyDataV57_' + id), saved.id)).toBe(saved.raw);
+  expect(await page.evaluate(() => _activeSurveyIdV57)).toBeNull();
+  await openSavedJob(page, 'Synthetic Import Boundary');
+  await expect(page.locator('#rad_lounge_len')).toHaveValue('4');
+  await expect(page.locator('#rad_lounge_new_loc')).toHaveValue('');
+});
+
+test('Saved Surveys retains the old copy when recovery storage is full and still autosaves the working form', async ({ page }) => {
+  await setFields(page, { site_address: 'Synthetic Quota Job', r_job: 'QUOTA' });
+  const saved = await page.evaluate(() => { saveSurveyAsNewV76(); return { id: _activeSurveyIdV57, raw: localStorage.getItem('surveyDataV57_' + _activeSurveyIdV57) }; });
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    window.__restoreStorageForQuotaTest = () => { Storage.prototype.setItem = original; };
+    Storage.prototype.setItem = function (key, value) {
+      if (key.startsWith('surveyRecoveryV77_')) throw new DOMException('Synthetic full storage', 'QuotaExceededError');
+      return original.call(this, key, value);
+    };
+  });
+  await setFields(page, { rad_lounge_len: '8' });
+  await expect(page.locator('#appStatusMessage')).toContainText('Could not update the saved job');
+  expect(await page.evaluate(id => localStorage.getItem('surveyDataV57_' + id), saved.id)).toBe(saved.raw);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('surveyWebData')).rad_lounge_len)).toBe('8');
+  await page.evaluate(() => window.__restoreStorageForQuotaTest());
+});
+
 const base = {
   r_ceiling: '2.4', hl_outdoor_temp: '-3', hl_ground_temp: '10',
   hl_property_age_band: 'H', hl_ventilation_age_category: '',

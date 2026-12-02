@@ -2887,7 +2887,11 @@
 
       function autosaveSurvey() {
         try {
-          const serialized = JSON.stringify(getData());
+          const data = getData();
+          const serialized = JSON.stringify(data);
+          if (typeof window.autosaveNamedSurveyV77 === "function") {
+            window.autosaveNamedSurveyV77(data);
+          }
           if (serialized === lastSavedSurveyJson) return;
           localStorage.setItem("surveyWebData", serialized);
           lastSavedSurveyJson = serialized;
@@ -3164,7 +3168,12 @@
         r.onload = () => {
           try {
             const imported = parseSurveyBackup(r.result);
+            if (typeof window.SurveyPerformance?.flush === "function") window.SurveyPerformance.flush();
             setData(imported.data);
+            // Imported backups are separate drafts until explicitly saved to the
+            // list, even if their address/job number matches an existing entry.
+            window._activeSurveyIdV57 = null;
+            localStorage.removeItem("surveyActiveV76");
             e.target.dataset.importStatusHandled = "yes";
             if (typeof showAppStatus === "function") {
               const migrationText = imported.migrated.length
@@ -7591,47 +7600,82 @@
           return null;
         }
 
-        function drawOne(canvas, dataUrl) {
-          const rect  = canvas.getBoundingClientRect();
-          const ratio = window.devicePixelRatio || 1;
-          const w = Math.round((rect.width  || canvas.clientWidth  || 700) * ratio);
-          const h = Math.round((rect.height || canvas.clientHeight || 170) * ratio);
-          if (w && h) { canvas.width = w; canvas.height = h; }
+        let signatureGeneration = 0;
+        let signatureRetry = null;
 
+        function clearCanvas(canvas) {
           const ctx = canvas.getContext("2d");
+          ctx.save();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-          const img = new Image();
-          img.onload = function () {
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-            ctx.lineWidth = 3; ctx.lineCap = "round";
-            ctx.lineJoin = "round"; ctx.strokeStyle = "#111";
-          };
-          img.src = dataUrl;
+          ctx.restore();
         }
 
-        window.redrawSignaturesV57 = function (attempt) {
+        function drawOne(canvas, input, generation) {
+          const dataUrl = input.value;
+          const rect = canvas.getBoundingClientRect();
+          const ratio = window.devicePixelRatio || 1;
+          canvas.width = Math.round((rect.width || canvas.clientWidth || 700) * ratio);
+          canvas.height = Math.round((rect.height || canvas.clientHeight || 170) * ratio);
+          const ctx = canvas.getContext("2d");
+          return new Promise(function (resolve) {
+            const img = new Image();
+            img.onload = function () {
+              // A late decode from an earlier job must never repaint this job.
+              if (generation === signatureGeneration && input.value === dataUrl) {
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+                ctx.lineWidth = 3; ctx.lineCap = "round";
+                ctx.lineJoin = "round"; ctx.strokeStyle = "#111";
+              }
+              resolve();
+            };
+            img.onerror = resolve;
+            img.src = dataUrl;
+          });
+        }
+
+        window.beginSignatureRestoreV57 = function () {
+          signatureGeneration += 1;
+          clearTimeout(signatureRetry);
+          window._sigRestoreInProgressV57 = true;
+          PADS.forEach(function (pad) {
+            const canvas = findCanvas(pad.canvasIds);
+            if (canvas) clearCanvas(canvas);
+          });
+        };
+
+        window.redrawSignaturesV57 = function (attempt, generation) {
           attempt = attempt || 0;
+          if (generation == null) generation = ++signatureGeneration;
+          if (generation !== signatureGeneration) return;
+          clearTimeout(signatureRetry);
           window._sigRestoreInProgressV57 = true;
           let pending = false;
-
+          const drawings = [];
           PADS.forEach(function (pad) {
             const input = document.getElementById(pad.inputId);
-            if (!input || !input.value.startsWith("data:image/")) return;
             const canvas = findCanvas(pad.canvasIds);
+            if (!input) return;
             if (!canvas) { if (attempt < 15) pending = true; return; }
+            if (!input.value.startsWith("data:image/")) {
+              clearCanvas(canvas);
+              return;
+            }
             const rect = canvas.getBoundingClientRect();
             if ((!rect.width || !rect.height) && attempt < 15) { pending = true; return; }
-            drawOne(canvas, input.value);
+            drawings.push(drawOne(canvas, input, generation));
           });
-
-          if (pending) {
-            setTimeout(function () { window.redrawSignaturesV57(attempt + 1); }, 120);
-            return;
-          }
-          setTimeout(function () { window._sigRestoreInProgressV57 = false; }, 150);
+          Promise.all(drawings).then(function () {
+            if (generation !== signatureGeneration) return;
+            if (pending) {
+              signatureRetry = setTimeout(function () {
+                window.redrawSignaturesV57(attempt + 1, generation);
+              }, 120);
+            } else {
+              window._sigRestoreInProgressV57 = false;
+            }
+          });
         };
 
         // The bidirectional persist (added earlier) clears an input when its
@@ -7717,7 +7761,41 @@
         const MANIFEST_KEY = "surveyManifestV57";
         const DATA_PREFIX  = "surveyDataV57_";
         const ACTIVE_KEY   = "surveyActiveV76";
+        const RECOVERY_PREFIX = "surveyRecoveryV77_";
+        let namedAutosaveReady = false;
         let surveyPanelReturnFocusV57 = null;
+        window.addEventListener("load", function () { namedAutosaveReady = true; });
+
+        window.autosaveNamedSurveyV77 = function (data) {
+          if (!namedAutosaveReady || window._surveyRestoreInProgressV77 ||
+              window._sigRestoreInProgressV57) return;
+          const id = window._activeSurveyIdV57;
+          if (!id || !getManifest().some(entry => entry.id === id)) return;
+          const raw = localStorage.getItem(DATA_PREFIX + id);
+          if (!raw) return;
+          try {
+            const identity = surveyIdentity(data);
+            const stored = JSON.parse(raw);
+            const address = value => String(value.site_address || value.front_address || value.r_address || "")
+              .trim().toLowerCase().replace(/\s+/g, " ");
+            if (!identity || identity !== surveyIdentity(stored) || address(data) !== address(stored)) return;
+            const serialized = JSON.stringify(data);
+            if (raw === serialized) return;
+            // Retain the first pre-autosave snapshot, never overwrite recovery.
+            if (localStorage.getItem(RECOVERY_PREFIX + id) === null) {
+              localStorage.setItem(RECOVERY_PREFIX + id, raw);
+            }
+            localStorage.setItem(DATA_PREFIX + id, serialized);
+          } catch (error) {
+            showAppStatus("Could not update the saved job. Export a JSON backup now; the previous saved copy is retained.", "warning");
+          }
+        };
+
+        window.exportSurveyRecoveryV77 = function (id) {
+          const raw = localStorage.getItem(RECOVERY_PREFIX + id);
+          if (!raw) return;
+          download(new Blob([raw], { type: "application/json" }), "survey-before-autosave.json");
+        };
 
         function getManifest() {
           try { return JSON.parse(localStorage.getItem(MANIFEST_KEY) || "[]"); }
@@ -7876,10 +7954,16 @@
           try {
             const raw = localStorage.getItem(DATA_PREFIX + id);
             if (!raw) { alert("Survey data not found."); return; }
+            // Validate/migrate with the same decoder as JSON import before changing
+            // the active identity or any form state.
+            const imported = parseSurveyBackup(raw);
+            if (typeof window.SurveyPerformance?.flush === "function") window.SurveyPerformance.flush();
+            const emptyFields = Object.fromEntries(
+              Array.from(document.querySelectorAll("[data-id]")).map(field => [field.dataset.id, ""])
+            );
+            if (typeof setData === "function") setData({ ...emptyFields, ...imported.data });
             window._activeSurveyIdV57 = id;
             localStorage.setItem(ACTIVE_KEY, id);
-            // setData is wrapped to redraw signatures; call once here.
-            if (typeof setData === "function") setData(JSON.parse(raw));
             // Belt-and-braces extra redraw passes for slow layouts.
             if (typeof window.redrawSignaturesV57 === "function") {
               setTimeout(window.redrawSignaturesV57, 120);
@@ -7887,7 +7971,11 @@
             }
             hideSurveyPanelV57();
             const name = (getManifest().find(s => s.id === id) || {}).name || "";
-            if (typeof showAppStatus === "function") showAppStatus("Loaded: " + name);
+            if (typeof showAppStatus === "function") {
+              showAppStatus("Loaded: " + name + (imported.review.length
+                ? ". Review required: " + imported.review.join(" ") : ""),
+                imported.review.length ? "warning" : undefined);
+            }
           } catch (e) {
             alert("Could not load survey: " + e.message);
           }
@@ -7899,6 +7987,7 @@
           if (!confirm("Delete \"" + s.name + "\"?\n\nThis removes it from the browser. Use JSON export first if you need a backup.")) return;
           saveManifest(getManifest().filter(x => x.id !== id));
           localStorage.removeItem(DATA_PREFIX + id);
+          localStorage.removeItem(RECOVERY_PREFIX + id);
           if (window._activeSurveyIdV57 === id) {
             window._activeSurveyIdV57 = null;
             localStorage.removeItem(ACTIVE_KEY);
@@ -7956,6 +8045,8 @@
               <div class="v57-item-actions">
                 ${active ? `<button onclick="saveSurveyToListV57()">Update</button>`
                          : `<button onclick="loadSurveyFromListV57('${s.id}')">Open</button>`}
+                ${localStorage.getItem(RECOVERY_PREFIX + s.id) !== null
+                  ? `<button onclick="exportSurveyRecoveryV77('${s.id}')">Export previous copy</button>` : ""}
                 <button class="v57-danger" onclick="deleteSurveyFromListV57('${s.id}')">Delete</button>
               </div>
             </div>`;
@@ -8019,8 +8110,9 @@
               </div>
               <div id="surveyListContainerV57"></div>
               <p class="v57-storage-note">
-                Surveys are stored in this browser only. They stay until you clear browser data,
-                or if this file is moved or renamed. Use <b>More &rarr; Export backup</b> (JSON) for a portable backup.
+                Surveys are stored in this browser only. Save to list creates a named job; later edits to the same job autosave there.
+                <b>Export previous copy</b> retains the snapshot from before automatic updates. Changed job numbers or addresses need an explicit save.
+                Use <b>More &rarr; Export backup</b> (JSON) for a portable backup. Clearing browser data removes saved jobs.
               </p>
             </div>`;
           document.body.appendChild(panel);
@@ -8949,7 +9041,7 @@
     <script src="src/reference-natural-design.js?v=1"></script>
     <script src="src/interstorey-interfaces.js?v=1"></script>
     <script src="src/interstorey-ui.js?v=1"></script>
-    <script src="combined-heatloss.js?v=146"></script>
+    <script src="combined-heatloss.js?v=147"></script>
     <script src="src/report-cover.js?v=4"></script>
     <script src="src/workflow-qol.js?v=1"></script>
     <script src="src/layout-model.js?v=1"></script>

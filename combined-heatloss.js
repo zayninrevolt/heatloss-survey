@@ -5345,15 +5345,24 @@
       console.error('Could not migrate survey data:', error);
       return;
     }
-    rebuildRadsForm(migratedData);
-    var result = previousSetData.call(this, migratedData);
-    restoreValues(migratedData);
-    migrateLegacyAuditSurveyRecord();
-    syncDerivedAuditSurveyRecord();
-    applyDefaults();
-    calculateHeatLoss();
-    persistCombinedData();
-    return result;
+    var wasRestoring = window._surveyRestoreInProgressV77;
+    window._surveyRestoreInProgressV77 = true;
+    try {
+      if (typeof window.beginSignatureRestoreV57 === 'function') {
+        window.beginSignatureRestoreV57();
+      }
+      rebuildRadsForm(migratedData);
+      var result = previousSetData.call(this, migratedData);
+      restoreValues(migratedData);
+      migrateLegacyAuditSurveyRecord();
+      syncDerivedAuditSurveyRecord();
+      applyDefaults();
+      calculateHeatLoss();
+      persistCombinedData();
+      return result;
+    } finally {
+      window._surveyRestoreInProgressV77 = wasRestoring;
+    }
   };
 
   calculateRecommendedOutput = function () {
