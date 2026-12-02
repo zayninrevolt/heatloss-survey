@@ -25,6 +25,42 @@ test('wall picker shows a labelled cross-section for every unchanged constructio
   await expect(picker(page).locator('svg')).toHaveCount(1);
 });
 
+test('wall descriptions explain the pictured build-up and remain visible after selection', async ({ page }) => {
+  await prepare(page);
+  const before = await values(page);
+  await picker(page).click();
+  const list = page.locator('#hl_lounge_wall_type_choices');
+  const timber = list.getByRole('option', { name: 'Timber frame, insulated', exact: true });
+  await expect(timber).toContainText('Outside → Brick outer leaf → Cavity → Insulated timber frame → Plasterboard lining → Inside');
+  await expect(timber).toContainText('Typical brick-clad example');
+  await expect(timber.locator('svg rect').first()).toHaveAttribute('fill', '#c97d60');
+  const generic = list.getByRole('option', { name: 'Modern insulated wall', exact: true });
+  await expect(generic).toContainText('Generic preset');
+  await expect(generic).toContainText('confirm');
+  const insulated = list.getByRole('option', { name: 'Solid wall with 50mm internal or external insulation', exact: true });
+  await expect(insulated).toContainText('External insulation: Outside →');
+  await expect(insulated).toContainText('Internal insulation: Outside →');
+  await expect(insulated).toContainText('50mm insulation');
+  await page.keyboard.press('Escape');
+  expect(await values(page)).toBe(before);
+  await setFields(page, { hl_lounge_wall_type: 'Timber frame, insulated' });
+  const selectedResult = await values(page);
+  const detail = page.locator('#hl_lounge_wall_type_build_up');
+  await expect(detail).toBeVisible();
+  await expect(detail).toContainText('Brick outer leaf → Cavity → Insulated timber frame → Plasterboard lining');
+  await expect(picker(page)).toHaveAttribute('aria-describedby', 'hl_lounge_wall_type_build_up');
+  await expect(picker(page).locator('..').locator('small', { hasText: 'Brick/brick examples' })).toBeHidden();
+  await picker(page).locator('..').screenshot({ path: test.info().outputPath('timber-wall-description-desktop.png') });
+  await page.reload(); await page.locator('#radsTab').click();
+  await expect(detail).toContainText('Plasterboard lining');
+  expect(await values(page)).toBe(selectedResult);
+  await setFields(page, { hl_lounge_wall_type: 'Brick, unfilled cavity, brick + plaster' });
+  await expect(picker(page).locator('..').locator('small', { hasText: 'Brick/brick examples' })).toBeVisible();
+  await expect(picker(page).locator('..').locator('small', { hasText: 'Brick/brick examples' })).toContainText('Open University');
+  await setFields(page, { hl_lounge_wall_type: '' });
+  await expect(detail).toBeHidden();
+});
+
 test('wall diagram selection uses the canonical field and survives reload and JSON import', async ({ page, browser }) => {
   await prepare(page);
   const baseline = await values(page);
@@ -126,5 +162,10 @@ test('wall picker remains usable on a narrow touchscreen without overflowing the
   await expect(picker(page)).toContainText(label);
   await expect(page.locator('#hl_lounge_wall_type')).toHaveValue(label);
   await page.screenshot({ path: test.info().outputPath('wall-picker-mobile-selected.png'), fullPage: false });
+  await picker(page).tap();
+  const timber = list.getByRole('option', { name: 'Timber frame, insulated', exact: true });
+  await timber.scrollIntoViewIfNeeded(); await timber.tap();
+  await expect(page.locator('#hl_lounge_wall_type_build_up')).toContainText('Plasterboard lining');
+  await picker(page).locator('..').screenshot({ path: test.info().outputPath('timber-wall-description-mobile.png') });
   await context.close();
 });

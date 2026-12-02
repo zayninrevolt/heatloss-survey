@@ -27,6 +27,11 @@ body .wall-picker-button:focus-visible { outline: 3px solid var(--app-accent, #b
 .wall-picker-option > span { min-width: 0; overflow-wrap: anywhere; }
 .wall-picker-option strong { display: block; font-size: 14px; }
 .wall-picker-layers { display: block; margin-top: 5px; font-size: 12px; color: var(--app-muted, #62554c); }
+.wall-picker-assumption { display: block; margin-top: 6px; font-size: 12px; line-height: 1.45; color: var(--app-muted, #62554c); }
+.wall-picker-build-up { margin-top: 8px; padding: 8px 10px; border-left: 3px solid var(--app-border, #b8afa7); }
+.wall-picker-build-up[hidden] { display: none !important; }
+.wall-picker-source-note[hidden] { display: none !important; }
+.wall-picker-build-up .wall-picker-layers { margin-top: 0; line-height: 1.5; }
 .wall-picker-option.is-active { border-color: var(--app-accent, #ba5b24); background: var(--app-panel-raised, #f6f0ea); }
 .wall-picker-option[aria-selected="true"] strong::before { content: '✓ '; color: var(--app-accent, #9b421b); }
 .wall-picker-option:hover { background: var(--app-panel-raised, #f6f0ea); }
