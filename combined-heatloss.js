@@ -4124,6 +4124,7 @@
     }
     refreshReferenceReadiness();
     refreshDesignReview();
+    if (window.WallPicker) window.WallPicker.refresh();
     return window.heatLossResultsV60;
   }
   window.hasCompletedHeatLossV63 = function () {

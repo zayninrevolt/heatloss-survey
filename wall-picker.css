@@ -1,0 +1,40 @@
+/* Visual wall selector. Native fields remain the storage/calculation source. */
+.wall-picker-native { display: none !important; }
+body .wall-picker-button {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 66px;
+  padding: 8px 10px; text-align: left; white-space: normal;
+  color: var(--app-text, #24201c); background: var(--app-input, #fff);
+  border: 1px solid var(--app-border, #b8afa7); border-radius: 8px;
+  font: inherit; cursor: pointer; line-height: 1.35;
+}
+.wall-picker-button > span:first-of-type { flex: 1; overflow-wrap: anywhere; }
+.wall-picker-button svg { width: 92px; height: 46px; flex: 0 0 92px; }
+.wall-picker-chevron { font-size: 16px; }
+body .wall-picker-button:focus-visible { outline: 3px solid var(--app-accent, #ba5b24); outline-offset: 3px; }
+.wall-picker-list {
+  position: fixed; z-index: 10020; box-sizing: border-box; overflow-y: auto;
+  overscroll-behavior: contain; padding: 5px; border-radius: 10px;
+  background: var(--app-panel, #fff); color: var(--app-text, #24201c);
+  border: 1px solid var(--app-border, #b8afa7); box-shadow: 0 10px 35px #0006;
+}
+.wall-picker-list[hidden] { display: none !important; }
+.wall-picker-option {
+  display: flex; align-items: center; gap: 12px; min-height: 44px;
+  padding: 10px; border: 2px solid transparent; border-radius: 6px; cursor: pointer;
+  line-height: 1.4;
+}
+.wall-picker-option > svg { width: 160px; height: 80px; flex: 0 0 160px; }
+.wall-picker-option > span { min-width: 0; overflow-wrap: anywhere; }
+.wall-picker-option strong { display: block; font-size: 14px; }
+.wall-picker-layers { display: block; margin-top: 5px; font-size: 12px; color: var(--app-muted, #62554c); }
+.wall-picker-option.is-active { border-color: var(--app-accent, #ba5b24); background: var(--app-panel-raised, #f6f0ea); }
+.wall-picker-option[aria-selected="true"] strong::before { content: '✓ '; color: var(--app-accent, #9b421b); }
+.wall-picker-option:hover { background: var(--app-panel-raised, #f6f0ea); }
+.wall-picker-note { padding: 10px; margin: 0; border-top: 1px solid var(--app-border, #b8afa7); font-size: 12px; color: var(--app-muted, #62554c); }
+@media (max-width: 540px) {
+  .wall-picker-option { gap: 8px; padding: 8px 5px; }
+  .wall-picker-option > svg { width: 110px; height: 65px; flex-basis: 110px; }
+  .wall-picker-option strong { font-size: 13px; }
+  .wall-picker-button svg { width: 76px; height: 42px; flex-basis: 76px; }
+}
+@media print { .wall-picker-list, .wall-picker-button { display: none !important; } }
