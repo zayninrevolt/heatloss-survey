@@ -163,7 +163,7 @@ test('bathroom replacement always lists the Myson LV without silently recommendi
   selected = await page.evaluate(() => window.heatLossResultsV60.rooms.find(room => room.key === 'bath'));
   expect(selected.radiator.selected?.size).not.toBe('Myson Hi-Line LV 7-4');
   await setFields(page, { hl_radiator_temperature: '75', rad_bath_len: '8', rad_bath_wid: '8',
-    hl_bath_wall_type: 'Solid brick, uninsulated' });
+    hl_bath_wall_type: 'Brick, unfilled cavity, brick + plaster' });
   await expect(lv).toHaveCount(1);
   await expect(lv).toBeEnabled();
   await expect(lv).toContainText('below required output');
@@ -276,7 +276,7 @@ const base = {
   hl_exposed_location: '1', hl_high_ceiling_factor: '1', hl_radiator_temperature: '55',
   rad_lounge_len: '4', rad_lounge_wid: '3', rad_lounge_outside: '1',
   hl_lounge_indoor_temp: '21', hl_lounge_internal_wall_count: '0',
-  hl_lounge_wall_type: 'Cavity wall, insulated', hl_lounge_window_type: 'No windows',
+  hl_lounge_wall_type: 'Brick, filled cavity, brick + plaster (50mm mineral wool)', hl_lounge_window_type: 'No windows',
   hl_lounge_window_count: '0', hl_lounge_door_type: 'No external door',
   hl_lounge_door_count: '0', hl_lounge_floor_type: 'Insulated solid ground floor',
   hl_lounge_loft_type: 'Plasterboard with 200mm insulation',
@@ -685,7 +685,7 @@ test('records standards-reference evidence without changing the legacy boiler ca
     rad_lounge_len: '4',
     rad_lounge_wid: '3',
     rad_lounge_outside: '1',
-    hl_lounge_wall_type: 'Brick, open cavity, 100mm aerated block + 13mm plaster',
+    hl_lounge_wall_type: '100mm brick, open cavity, 125mm lightweight block + 13mm plaster (Bosch)',
     hl_lounge_window_type: 'No windows',
     hl_lounge_window_count: '0',
     hl_lounge_door_type: 'No external door',

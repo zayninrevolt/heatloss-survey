@@ -12,9 +12,9 @@ test('current-schema saved surveys require emitter review when calculation data 
  const p=require('../src/persistence');
  const source={_schemaVersion:4,_calcMethodVersion:3,hl_radiator_temperature:'55',rad_lounge_ex_size:'Myson Kickspace 500'};
  const result=p.decodeWithReport(source);
- assert.equal(p.CURRENT_CALC_METHOD_VERSION,4);
+ assert.ok(p.CURRENT_CALC_METHOD_VERSION >= 4);
  assert.equal(result.data._schemaVersion,4);
- assert.equal(result.data._calcMethodVersion,4);
+ assert.equal(result.data._calcMethodVersion,p.CURRENT_CALC_METHOD_VERSION);
  assert.equal(result.data.rad_lounge_ex_size,source.rad_lounge_ex_size);
  assert.equal(result.data.hl_radiator_temperature,'55');
  assert.match(result.review.join(' '),/Myson.*manufacturer|manufacturer.*Myson/i);

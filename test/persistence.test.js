@@ -127,6 +127,30 @@ test('a survey already on the current calculation method is not flagged', () => 
   assert.doesNotMatch(reloaded.review.join(' '), /calculation fixes/i);
 });
 
+test('wall audit flags old selections without replacing their recorded labels or input data', () => {
+  const source = { _schemaVersion: 4, _calcMethodVersion: 4, hl_lounge_wall_type: 'Modern insulated wall', hl_default_wall: 'Cavity wall, insulated', rad_lounge_len: '4', site_address: 'Synthetic wall migration' };
+  const result = persistence.decodeWithReport(source);
+  assert.equal(result.data._calcMethodVersion, 5);
+  assert.equal(result.data.hl_lounge_wall_type, source.hl_lounge_wall_type);
+  assert.equal(result.data.hl_default_wall, source.hl_default_wall);
+  assert.equal(result.data.rad_lounge_len, '4');
+  assert.match(result.review.join(' '), /external.wall.*review|review.*external.wall/i);
+  assert.deepEqual(source, { _schemaVersion: 4, _calcMethodVersion: 4, hl_lounge_wall_type: 'Modern insulated wall', hl_default_wall: 'Cavity wall, insulated', rad_lounge_len: '4', site_address: 'Synthetic wall migration' });
+  const again = persistence.decodeWithReport(result.data);
+  assert.deepEqual(again.data, result.data);
+  assert.equal(again.review.length, 0);
+});
+
+test('wall audit preserves legacy wall-preset aliases without reviving a cleared current selection', () => {
+  const source = { _schemaVersion: 4, _calcMethodVersion: 4, hl_lounge_wall_preset: 'Cavity wall, insulated', hl_kitchen_wall_preset: 'Modern insulated wall', hl_kitchen_wall_type: '' };
+  const result = persistence.decodeWithReport(source);
+  assert.equal(result.data.hl_lounge_wall_type, 'Cavity wall, insulated');
+  assert.equal(result.data.hl_kitchen_wall_type, '');
+  assert.equal(result.data.hl_lounge_wall_preset, source.hl_lounge_wall_preset);
+  assert.match(result.review.join(' '), /external.wall.*review|review.*external.wall/i);
+  assert.deepEqual(persistence.decodeWithReport(result.data).data, result.data);
+});
+
 test('a brand new survey records the calculation method without warning', () => {
   const reloaded = persistence.decodeWithReport(
     persistence.encode({ hl_lounge_area: '20' })

@@ -62,7 +62,7 @@ test('three-storey links use distinct shared records and signed downward heat fl
  const top=await page.evaluate(()=>allRoomNames().map(roomKeyFromName).find(k=>k!=='lounge'&&k!=='kitchen'));
  const values={hl_ventilation_storeys:'3',hl_kitchen_loft_type:'Heated room above'};
  Object.assign(values,Object.fromEntries(Object.entries({len:'4',wid:'3',outside:'3'}).map(([k,v])=>['rad_'+top+'_'+k,v])));
- Object.assign(values,Object.fromEntries(Object.entries({indoor_temp:'21',external_wall_length:'11',wall_type:'Cavity wall, insulated',window_type:'No windows',window_count:'0',door_type:'No external door',door_count:'0',floor_type:'Heated room below',loft_type:'Plasterboard with 200mm insulation',ventilation_mode:'Automatic',ventilation_device:'No additional vent or flue',internal_wall_type:'Heated room, aerated block'}).map(([k,v])=>['hl_'+top+'_'+k,v])));
+ Object.assign(values,Object.fromEntries(Object.entries({indoor_temp:'21',external_wall_length:'11',wall_type:'Brick, filled cavity, brick + plaster (50mm mineral wool)',window_type:'No windows',window_count:'0',door_type:'No external door',door_count:'0',floor_type:'Heated room below',loft_type:'Plasterboard with 200mm insulation',ventilation_mode:'Automatic',ventilation_device:'No additional vent or flue',internal_wall_type:'Heated room, aerated block'}).map(([k,v])=>['hl_'+top+'_'+k,v])));
  await setFields(page,values);await setFields(page,{['hl_'+top+'_internal_wall_count']:'0'});
  await add(page,'kitchen','lounge',12,'Uninsulated');await add(page,top,'kitchen',12,'100mm insulation');
  const ref=await page.evaluate(()=>window.referenceNaturalCheckV1);expect(ref.available,ref.reason).toBe(true);expect(ref.interfaces).toHaveLength(2);expect(ref.basis).toContain('3 recorded storeys');
@@ -75,7 +75,7 @@ test('three-storey links use distinct shared records and signed downward heat fl
  const roles=[['lounge',21,11*2.4+12,(0.25+0.15)*12*(21-9.8),(1.73+0.10)*12*3],['kitchen',18,11*2.4,0,-(1.73+0.10)*12*3-(0.31+0.10)*12*3],[top,21,11*2.4+12,(0.21+0.15)*12*(21+2.7),(0.31+0.10)*12*3]];
  let building=0,emitters=0;
  for(const [id,temp,envelope,boundary,internal] of roles){
-  const fabric=(0.55+0.15)*11*2.4*(temp+2.7)+boundary;
+  const fabric=(0.52+0.15)*11*2.4*(temp+2.7)+boundary;
   const zoneVent=0.34*(12*0.05*envelope)*(temp+2.7),roomVent=2*zoneVent;
   const actual=ref.result.rooms.find(r=>r.id===id);
   expect(actual.fabricWatts).toBeCloseTo(fabric+internal,8);expect(actual.roomDemandWatts).toBeCloseTo(fabric+internal+roomVent,8);

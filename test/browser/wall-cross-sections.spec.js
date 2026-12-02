@@ -1,6 +1,7 @@
 'use strict';
 const { test, expect } = require('@playwright/test');
-const { prepare, setFields } = require('../helpers/reference-natural-driver');
+const { prepare: prepareReference, setFields } = require('../helpers/reference-natural-driver');
+async function prepare(page) { await prepareReference(page); await setFields(page, { hl_property_age_band: 'H' }); }
 const picker = (page, id = 'hl_lounge_wall_type') => page.locator('#' + id + '_picker');
 const values = page => page.evaluate(() => JSON.stringify(window.heatLossResultsV60));
 
@@ -30,24 +31,26 @@ test('wall descriptions explain the pictured build-up and remain visible after s
   const before = await values(page);
   await picker(page).click();
   const list = page.locator('#hl_lounge_wall_type_choices');
-  const timber = list.getByRole('option', { name: 'Timber frame, insulated', exact: true });
-  await expect(timber).toContainText('Outside → Brick outer leaf → Cavity → Insulated timber frame → Plasterboard lining → Inside');
-  await expect(timber).toContainText('Typical brick-clad example');
+  const timber = list.getByRole('option', { name: 'Timber frame, as built 1983 to 2002, England (RdSAP default)', exact: true });
+  await expect(timber).toContainText('Outside → Brick outer leaf (example) → Cavity → Timber frame / as-built insulation → Plasterboard lining (example) → Inside');
+  await expect(timber).toContainText('Recognised England survey default');
+  await expect(timber).toContainText('Reference U: 0.40 W/m²K');
   await expect(timber.locator('svg rect').first()).toHaveAttribute('fill', '#c97d60');
-  const generic = list.getByRole('option', { name: 'Modern insulated wall', exact: true });
-  await expect(generic).toContainText('Generic preset');
-  await expect(generic).toContainText('confirm');
-  const insulated = list.getByRole('option', { name: 'Solid wall with 50mm internal or external insulation', exact: true });
+  await expect(list.getByRole('option', { name: 'Modern insulated wall', exact: true })).toHaveCount(0);
+  const generic = list.getByRole('option', { name: 'System build, as built before 1967, England (RdSAP default)', exact: true });
+  await expect(generic).toContainText('BRE RdSAP 10');
+  await expect(generic).toContainText('does not identify');
+  const insulated = list.getByRole('option', { name: '225mm solid brick + 50mm added insulation, before 1976 (RdSAP)', exact: true });
   await expect(insulated).toContainText('External insulation: Outside →');
   await expect(insulated).toContainText('Internal insulation: Outside →');
   await expect(insulated).toContainText('50mm insulation');
   await page.keyboard.press('Escape');
   expect(await values(page)).toBe(before);
-  await setFields(page, { hl_lounge_wall_type: 'Timber frame, insulated' });
+  await setFields(page, { hl_lounge_wall_type: 'Timber frame, as built 1983 to 2002, England (RdSAP default)' });
   const selectedResult = await values(page);
   const detail = page.locator('#hl_lounge_wall_type_build_up');
   await expect(detail).toBeVisible();
-  await expect(detail).toContainText('Brick outer leaf → Cavity → Insulated timber frame → Plasterboard lining');
+  await expect(detail).toContainText('Brick outer leaf (example) → Cavity → Timber frame / as-built insulation → Plasterboard lining');
   await expect(picker(page)).toHaveAttribute('aria-describedby', 'hl_lounge_wall_type_build_up');
   await expect(picker(page).locator('..').locator('small', { hasText: 'Brick/brick examples' })).toBeHidden();
   await picker(page).locator('..').screenshot({ path: test.info().outputPath('timber-wall-description-desktop.png') });
@@ -132,7 +135,7 @@ test('wall picker handles typeahead, blank selection, outside click and rebuilt 
   await prepare(page);
   await picker(page).focus(); await page.keyboard.type('Timber');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#hl_lounge_wall_type')).toHaveValue('Timber frame, insulated');
+  await expect(page.locator('#hl_lounge_wall_type')).toHaveValue('Timber frame, as built 1983 to 2002, England (RdSAP default)');
   await picker(page).click(); await page.keyboard.press('Home'); await page.keyboard.press('Enter');
   await expect(page.locator('#hl_lounge_wall_type')).toHaveValue('');
   await expect(picker(page)).toContainText('Choose wall construction');
@@ -155,7 +158,7 @@ test('wall picker remains usable on a narrow touchscreen without overflowing the
   await expect(list).toBeVisible();
   const box = await list.boundingBox();
   expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(390);
-  const label = 'Brick, open cavity, 125mm aerated block + 13mm plaster';
+  const label = '100mm brick, open cavity, 125mm lightweight block + 13mm plaster (Bosch)';
   await list.getByRole('option', { name: label, exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('wall-picker-mobile-open.png'), fullPage: false });
   await list.getByRole('option', { name: label, exact: true }).tap();
@@ -163,7 +166,7 @@ test('wall picker remains usable on a narrow touchscreen without overflowing the
   await expect(page.locator('#hl_lounge_wall_type')).toHaveValue(label);
   await page.screenshot({ path: test.info().outputPath('wall-picker-mobile-selected.png'), fullPage: false });
   await picker(page).tap();
-  const timber = list.getByRole('option', { name: 'Timber frame, insulated', exact: true });
+  const timber = list.getByRole('option', { name: 'Timber frame, as built 1983 to 2002, England (RdSAP default)', exact: true });
   await timber.scrollIntoViewIfNeeded(); await timber.tap();
   await expect(page.locator('#hl_lounge_wall_type_build_up')).toContainText('Plasterboard lining');
   await picker(page).locator('..').screenshot({ path: test.info().outputPath('timber-wall-description-mobile.png') });

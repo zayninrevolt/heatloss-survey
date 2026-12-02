@@ -6,7 +6,7 @@
   'use strict';
 
   var CURRENT_SCHEMA_VERSION = 4;
-  var CURRENT_CALC_METHOD_VERSION = 4;
+  var CURRENT_CALC_METHOD_VERSION = 5;
   var STANDARD_ADJACENT_TEMPERATURES = ['10', '18', '21', '22', '23'];
 
   var CALC_METHOD_REVIEW =
@@ -125,6 +125,17 @@
     }
     if (!Number.isFinite(stamped) || stamped < 4) {
       if (review) review.push('Emitter manufacturer data updated: Myson Kickspace model ratings and dimensions are corrected; fan-convector outputs use published ΔT30/50 tables instead of a fitted exponent. Low-temperature radiator corrections are also extended. Recorded sizes and temperatures are retained. Recheck emitter adequacy and the boiler range-rate recommendation before issuing this survey.');
+    }
+    if (!Number.isFinite(stamped) || stamped < 5) Object.keys(data).forEach(function (key) {
+      var match = key.match(/^hl_(.+)_wall_preset$/);
+      if (match && !/_internal_wall_preset$/.test(key) && data['hl_' + match[1] + '_wall_type'] == null && data[key]) {
+        data['hl_' + match[1] + '_wall_type'] = data[key];
+      }
+    });
+    if ((!Number.isFinite(stamped) || stamped < 5) && Object.keys(data).some(function (key) {
+      return (key === 'hl_default_wall' || /^hl_.+_wall_type$/.test(key) && !/_internal_wall_type$/.test(key)) && data[key];
+    })) {
+      if (review) review.push('External-wall catalogue audited: review the recorded wall constructions and their source/age/thickness assumptions. Old wall labels are retained, not silently substituted. Retired or unrecognised selections cannot be used for radiator sizing until a sourced wall or known whole-wall U-value is selected. Recheck room heat losses before issuing this survey.');
     }
     data._calcMethodVersion = CURRENT_CALC_METHOD_VERSION;
   }

@@ -29,7 +29,7 @@ test.beforeEach(async ({ page }) => {
     hl_exposed_location: '1', hl_high_ceiling_factor: '1', hl_radiator_temperature: '55',
     rad_lounge_len: '1', rad_lounge_wid: '1', rad_lounge_outside: '1',
     hl_lounge_indoor_temp: '21', hl_lounge_internal_wall_count: '0',
-    hl_lounge_wall_type: 'Cavity wall, insulated', hl_lounge_window_type: 'No windows',
+    hl_lounge_wall_type: 'Brick, filled cavity, brick + plaster (50mm mineral wool)', hl_lounge_window_type: 'No windows',
     hl_lounge_door_type: 'No external door', hl_lounge_floor_type: 'Heated room below',
     hl_lounge_loft_type: 'Heated room above', hl_lounge_ventilation_mode: 'Automatic',
     hl_lounge_ventilation_device: 'No additional vent or flue',

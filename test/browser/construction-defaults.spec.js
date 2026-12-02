@@ -47,7 +47,7 @@ const roomFields = {
   hl_bridge_method: 'Percentage', hl_reheat_factor: '1', hl_exposed_location: '1',
   hl_high_ceiling_factor: '1', hl_radiator_temperature: '55',
   rad_lounge_len: '4', rad_lounge_wid: '3', rad_lounge_outside: '1',
-  hl_lounge_indoor_temp: '21', hl_lounge_wall_type: 'Cavity wall, insulated',
+  hl_lounge_indoor_temp: '21', hl_lounge_wall_type: 'Brick, filled cavity, brick + plaster (50mm mineral wool)',
   hl_lounge_window_type: 'No windows', hl_lounge_window_count: '0',
   hl_lounge_door_type: 'No external door', hl_lounge_door_count: '0',
   hl_lounge_floor_type: 'Insulated solid ground floor',
@@ -170,7 +170,7 @@ test('retired no-wall property defaults do not reset recorded room wall counts',
 
 test('an invalid default aborts before any room selection is changed', async ({ page }) => {
   await prepareRoom(page);
-  await setFields(page, { hl_default_wall: 'Modern insulated wall', hl_default_window: '' });
+  await setFields(page, { hl_default_wall: 'Brick, unfilled cavity, brick + plaster', hl_default_window: '' });
   const before = await preservedState(page);
   await page.evaluate(() => {
     const field = document.getElementById('hl_default_internal_wall');

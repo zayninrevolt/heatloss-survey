@@ -104,25 +104,10 @@
     'Brick, filled cavity, brick + plaster (50mm mineral wool)': 'Open University, Energy in buildings, Activity 7(b), Table 8: 115mm brick leaves and 13mm plaster, 50mm mineral wool, conductivity 0.035 W/mK. Confirm the fill and cavity width.'
   };
   var VALUES = {
-    externalWall: {
-      'Solid stone, uninsulated': 1.7,
-      'Solid brick, uninsulated': 2.1,
-      'Solid wall with 50mm internal or external insulation': 0.55,
-      'Solid wall with 100mm internal or external insulation': 0.32,
-      'Cavity wall, uninsulated': 1.6,
-      // Published Open University Activity 7 worked examples, not age-based defaults.
-      'Brick, unfilled cavity, brick + plaster': 1.49,
-      'Brick, filled cavity, brick + plaster (50mm mineral wool)': 0.52,
-      'Brick, open cavity, 100mm aerated block + 13mm plaster': 0.87,
-      'Brick, open cavity, 125mm aerated block + 13mm plaster': 0.77,
-      'Cavity wall, insulated': 0.55,
-      'Modern insulated wall': 0.28,
-      'Timber frame, insulated': 0.4,
-      'System-built wall, uninsulated': 2.0,
-      'System-built wall, insulated': 0.35,
-      'Cob wall, uninsulated': 0.8,
-      'Park home wall': 0.7
-    },
+    externalWall: window.WallPresets.entries.reduce(function (map, entry) {
+      map[entry.label] = entry.u;
+      return map;
+    }, {}),
     internalWall: {
       'No internal wall included': 0,
       'Heated room, aerated block': 0.82,
@@ -347,8 +332,12 @@
     'indoor_temp',
     'external_wall_length',
     'wall_type',
+    'wall_known_u',
+    'wall_known_u_source',
     'alternative_wall_length',
     'alternative_wall_type',
+    'alternative_wall_known_u',
+    'alternative_wall_known_u_source',
     'internal_wall_length',
     'internal_wall_count',
     'internal_wall_count_mode',
@@ -683,6 +672,8 @@
       sharedRadiatorFieldHtml(key) +
       fieldHtml('hl_' + key + '_external_wall_length', 'Exposed wall length (m)', 'number', null, 'Leave blank to estimate it from the outside wall count above.') +
       fieldHtml('hl_' + key + '_wall_type', 'External wall construction', 'select', optionsFromMap(VALUES.externalWall), BRICK_CAVITY_HELP) +
+      fieldHtml('hl_' + key + '_wall_known_u', 'Known whole-wall U-value (W/m²K)', 'number') +
+      fieldHtml('hl_' + key + '_wall_known_u_source', 'Wall U-value source and assumptions', 'textarea', null, 'Identify the manufacturer/design report or applicable published table, including construction, insulation and age assumptions.') +
       '</div></section>' +
       '<section class="hl-internal-wall" id="hl_' + escapeHtml(key) +
       '_internal_wall" hidden><div class="hl-internal-wall-heading"><h4>Internal wall details</h4><p id="hl_' +
@@ -807,6 +798,8 @@
       '<p class="hl-help">Choose common external-wall, internal-wall and window materials, then press Apply to all rooms. Blank choices leave room selections unchanged. You will be asked before replacing existing room choices. The internal-door type is property-wide; wall counts, lengths and temperatures on the other side stay room-specific. Floor, loft and ventilation devices must be selected inside each room.</p>' +
       '<div class="hl-summary-grid">' +
       fieldHtml('hl_default_wall', 'External wall', 'select', optionsFromMap(VALUES.externalWall), BRICK_CAVITY_HELP) +
+      fieldHtml('hl_default_wall_known_u', 'Known default wall U-value (W/m²K)', 'number') +
+      fieldHtml('hl_default_wall_known_u_source', 'Default wall U-value source and assumptions', 'textarea') +
       fieldHtml('hl_default_internal_wall', 'Internal wall construction', 'select', internalWallConstructionOptions(),
         'Choose a common material to apply to rooms. A blank choice leaves their construction unchanged. Record wall counts and temperatures on the other side inside each room.') +
       fieldHtml('hl_default_window', 'Windows', 'select', optionsFromMap(VALUES.window)) +
@@ -1314,6 +1307,13 @@
     Object.entries(data || {}).forEach(function (entry) {
       var field = document.querySelector('[data-id="' + CSS.escape(entry[0]) + '"]');
       if (!field) return;
+      if (field.tagName === 'SELECT' &&
+          (field.id === 'hl_default_wall' || /_wall_type$/.test(field.id) && !/_internal_wall_type$/.test(field.id)) &&
+          entry[1] && !Array.prototype.some.call(field.options, function (option) { return option.value === entry[1]; })) {
+        var retired = new Option('Review required: ' + entry[1], entry[1]);
+        retired.disabled = true;
+        field.add(retired);
+      }
       if (field.tagName === 'SELECT' && /_new_size_2$/.test(field.id)) {
         if (entry[1]) field.dataset.restoredValue = entry[1];
         else delete field.dataset.restoredValue;
@@ -1524,7 +1524,7 @@
     }
     setValue('front_boiler_temp', stringValue('hl_radiator_temperature'));
     var propertyDefaults = {
-      hl_default_wall: 'Cavity wall, insulated',
+      hl_default_wall: '',
       hl_default_window: 'Older standard double glazing',
       hl_internal_door_type: 'Plywood-faced hollow-core internal door, survey default'
     };
@@ -1558,7 +1558,7 @@
       }
       var defaults = {
         indoor_temp: newIndoorDefault,
-        wall_type: 'Cavity wall, insulated',
+        wall_type: '',
         internal_door_count: '0',
         window_count: '0',
         window_type: 'Older standard double glazing',
@@ -1620,6 +1620,17 @@
     };
     var changes = [];
     var invalidChoice = false;
+    if (defaults.wall_type === window.WallPresets.KNOWN) {
+      defaults.wall_known_u = stringValue('hl_default_wall_known_u');
+      defaults.wall_known_u_source = stringValue('hl_default_wall_known_u_source');
+    }
+    if (defaults.wall_type === window.WallPresets.KNOWN &&
+        window.WallPresets.resolve(defaults.wall_type, {
+          knownU: stringValue('hl_default_wall_known_u'), source: stringValue('hl_default_wall_known_u_source')
+        }).issue) {
+      window.alert('Record a valid default wall U-value and its source before applying it. No room selections have been changed.');
+      return;
+    }
     allRoomNames().forEach(function (roomName) {
       var key = roomKeyFromName(roomName);
       Object.entries(defaults).forEach(function (entry) {
@@ -1629,8 +1640,8 @@
         if (!field) return;
         // Validate every target before changing any room. A select silently
         // clears itself when assigned a value it does not offer.
-        var available = Array.prototype.some.call(field.options, function (option) {
-          return option.value === entry[1];
+        var available = field.tagName !== 'SELECT' || Array.prototype.some.call(field.options, function (option) {
+          return option.value === entry[1] && !option.disabled;
         });
         if (!available) {
           invalidChoice = true;
@@ -1651,6 +1662,7 @@
       return;
     }
     changes.forEach(function (change) { setValue(change.id, change.value); });
+
     calculateHeatLoss();
     if (typeof update === 'function') update();
     persistCombinedData();
@@ -2501,9 +2513,18 @@
     var manualAchText = stringValue('hl_' + key + '_manual_ach');
     var ventilationDevice = stringValue('hl_' + key + '_ventilation_device') ||
       'No additional vent or flue';
-    var primaryWallU = mappedValue('externalWall', wallType);
-    var alternativeWallU = mappedValue('externalWall', alternativeWallType);
-    var wallU = wallLength > 0 && alternativeWallLength > 0 && alternativeWallU > 0
+    var wallAge = stringValue('hl_' + key + '_element_age_band');
+    if (!wallAge || wallAge === 'Unknown') wallAge = propertyAgeBand;
+    var wallContext = { ageBand: wallAge, buildYear: wallAge === propertyAgeBand ? stringValue('hl_build_year') : '' };
+    var primaryWall = window.WallPresets.resolve(wallType, Object.assign({}, wallContext, {
+      knownU: stringValue('hl_' + key + '_wall_known_u'), source: stringValue('hl_' + key + '_wall_known_u_source')
+    }));
+    var alternativeWall = window.WallPresets.resolve(alternativeWallType, Object.assign({}, wallContext, {
+      knownU: stringValue('hl_' + key + '_alternative_wall_known_u'), source: stringValue('hl_' + key + '_alternative_wall_known_u_source')
+    }));
+    var primaryWallU = primaryWall.u || 0;
+    var alternativeWallU = alternativeWall.u || 0;
+    var wallU = wallLength > 0 && alternativeWallLength > 0
       ? ((wallLength - alternativeWallLength) * primaryWallU +
         alternativeWallLength * alternativeWallU) / wallLength
       : primaryWallU;
@@ -2569,7 +2590,8 @@
       pivFlowM3h + chimneyAch * volume;
     var effectiveAch = volume > 0 ? ventilationFlowM3h / volume : 0;
     var missing = [];
-    if (wallLength > 0 && !wallType) missing.push('external wall construction');
+    if (wallLength > alternativeWallLength && primaryWall.issue) missing.push(wallType ? 'valid external wall U-value and source' : 'external wall construction');
+    if (alternativeWallLength > 0 && alternativeWall.issue) missing.push('valid alternative wall U-value and source');
     if (alternativeWallLength > 0 && !alternativeWallType) {
       missing.push('alternative external wall construction');
     }
@@ -2733,6 +2755,8 @@
       heat.totalWatts, radiatorConnection
     );
     var warnings = validationIssues.map(function (issue) { return issue.message; });
+    if (wallType && wallLength > alternativeWallLength && primaryWall.issue) warnings.push(primaryWall.issue);
+    if (alternativeWallType && alternativeWallLength > 0 && alternativeWall.issue) warnings.push('Alternative wall: ' + alternativeWall.issue);
     if (started && !dimensionsComplete) {
       warnings.push('Room length, width and ceiling height are required');
     }
@@ -2888,6 +2912,8 @@
       doorArea: doorArea,
       doorCount: doorCount,
       wallType: wallType,
+      wallSource: primaryWall.source || '',
+      alternativeWallSource: alternativeWall.source || '',
       internalWallType: internalWallType,
       internalWallSegments: internalWallSegments,
       internalDoorType: internalDoorType,
@@ -4035,6 +4061,15 @@
   }
 
   function calculateHeatLoss() {
+    document.querySelectorAll('#radsForm select').forEach(function (select) {
+      if (select.id !== 'hl_default_wall' && !/^hl_.+_wall_type$/.test(select.id)) return;
+      if (/_internal_wall_type$/.test(select.id)) return;
+      var prefix = select.id === 'hl_default_wall' ? 'hl_default_wall' : select.id.replace(/_type$/, '');
+      ['_known_u', '_known_u_source'].forEach(function (suffix) {
+        var field = document.getElementById(prefix + suffix);
+        if (field && field.closest('.field')) field.closest('.field').hidden = select.value !== window.WallPresets.KNOWN;
+      });
+    });
     var ventilationAge = propertyVentilationAge();
     refreshBuildYearControl(ventilationAge);
     var roomNames = allRoomNames();
@@ -4541,7 +4576,7 @@
     }
   }
 
-  function uValueAssumption(label, value, included) {
+  function uValueAssumption(label, value, included, recordedSource) {
     if (!included && (label === 'Heated room below' ||
         label === 'Heated room above')) {
       return escapeHtml(label) + '<br><b>No heat loss included</b>';
@@ -4549,6 +4584,9 @@
     if (!included) return 'Not included';
     return escapeHtml(label || 'Unknown') + '<br><b>' +
       Number(value || 0).toFixed(2) + ' W/m²K</b>' +
+      (window.WallPresets.get(label)
+        ? '<br><small>' + escapeHtml(recordedSource || window.WallPresets.get(label).source) +
+          '<br>' + escapeHtml(window.WallPresets.get(label).assumptions) + '</small>' : '') +
       (Object.prototype.hasOwnProperty.call(BRICK_CAVITY_NOTES, label)
         ? '<br><small>' + escapeHtml(BRICK_CAVITY_NOTES[label]) + '</small>' : '');
   }
@@ -4656,10 +4694,10 @@
           escapeHtml(room.assumptionQuality) + '</td>' +
           '<td>' + uValueAssumption(room.wallType,
             room.alternativeWallLength > 0 ? room.primaryWallU : room.wallU,
-            room.wallLength > 0) +
+            room.wallLength > 0, room.wallSource) +
           (room.alternativeWallLength > 0
             ? '<br>Plus ' + room.alternativeWallLength.toFixed(2) + 'm ' +
-              uValueAssumption(room.alternativeWallType, room.alternativeWallU, true)
+              uValueAssumption(room.alternativeWallType, room.alternativeWallU, true, room.alternativeWallSource)
             : '') +
           (room.bridgeMethod === 'Age-based'
             ? '<br>Bridge y-value: ' + room.bridgeFactor.toFixed(2) + ' W/m²K'
@@ -4707,7 +4745,7 @@
             : '') +
           '<br>Heat-loss equivalent: <b>' + room.ach.toFixed(2) + ' ACH</b></td></tr>';
       }).join('') : '<tr><td colspan="8" class="center">No completed rooms entered</td></tr>') +
-      rows.filter(function (room) { return room.warnings.length; }).map(function (room) {
+      (calculation.rooms || []).filter(function (room) { return room.started && room.warnings.length; }).map(function (room) {
         return '<tr><td colspan="8" class="small"><b>' + escapeHtml(room.roomName) +
           ' review:</b> ' + escapeHtml(room.warnings.join('. ')) + '</td></tr>';
       }).join('') +
@@ -5056,6 +5094,8 @@
       'hl_' + key + '_indoor_temp',
       'hl_' + key + '_external_wall_length',
       'hl_' + key + '_wall_type',
+      'hl_' + key + '_wall_known_u',
+      'hl_' + key + '_wall_known_u_source',
       // Kept in the markup here, then claimed by the radiator panel so the
       // room basics section can be removed without losing the shared radiator.
       'hl_' + key + '_shared_radiator_with'

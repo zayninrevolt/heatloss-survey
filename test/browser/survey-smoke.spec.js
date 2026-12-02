@@ -245,7 +245,7 @@ test('uses property age and room type for automatic ACH and defaults radiator co
   });
   await page.evaluate(() => {
     const values = {
-      hl_lounge_wall_type: 'Cavity wall, insulated',
+      hl_lounge_wall_type: 'Brick, filled cavity, brick + plaster (50mm mineral wool)',
       hl_lounge_internal_wall_count: '0',
       hl_lounge_internal_wall_type: 'No internal wall included',
       hl_lounge_window_type: 'No windows',
@@ -305,7 +305,7 @@ test('older property age bands never fall back to a modern ventilation category'
       field.dispatchEvent(new Event('change', { bubbles: true }));
     }
     const values = {
-      hl_lounge_wall_type: 'Cavity wall, insulated',
+      hl_lounge_wall_type: 'Brick, filled cavity, brick + plaster (50mm mineral wool)',
       hl_lounge_internal_wall_count: '0',
       hl_lounge_internal_wall_type: 'No internal wall included',
       hl_lounge_window_type: 'No windows',
@@ -455,7 +455,7 @@ test('tablet layout exposes DHDG controls with touch-sized fields', async ({ pag
   expect(metrics.segmentCount).toBe(4);
 });
 
-test('construction presets include the small DHDG reference set', async ({ page }) => {
+test('construction presets include the sourced Bosch wall and DHDG floor/roof references', async ({ page }) => {
   await page.locator('#radsTab').click();
   const result = await page.evaluate(() => {
     const set = (id, value) => {
@@ -467,7 +467,7 @@ test('construction presets include the small DHDG reference set', async ({ page 
     set('rad_lounge_wid', '3');
     set('rad_lounge_outside', '1');
     set('hl_lounge_internal_wall_count', '0');
-    set('hl_lounge_wall_type', 'Brick, open cavity, 100mm aerated block + 13mm plaster');
+    set('hl_lounge_wall_type', '100mm brick, open cavity, 125mm lightweight block + 13mm plaster (Bosch)');
     set('hl_lounge_window_type', 'No windows');
     set('hl_lounge_window_count', '0');
     set('hl_lounge_door_type', 'No external door');
@@ -476,15 +476,15 @@ test('construction presets include the small DHDG reference set', async ({ page 
     set('hl_lounge_loft_type', 'Flat roof, 200mm insulation, DHDG example');
     set('hl_lounge_ventilation_mode', 'Automatic');
     const oneHundred = window.heatLossResultsV60.rooms.find(room => room.roomName === 'Lounge');
-    set('hl_lounge_wall_type', 'Brick, open cavity, 125mm aerated block + 13mm plaster');
+    set('hl_lounge_wall_type', '100mm brick, 50mm bead fill, 125mm lightweight block + 13mm plaster (Bosch)');
     const oneTwentyFive = window.heatLossResultsV60.rooms.find(room => room.roomName === 'Lounge');
     return { oneHundred, oneTwentyFive };
   });
   expect(result.oneHundred.complete).toBe(true);
-  expect(result.oneHundred.wallU).toBeCloseTo(0.87, 5);
+  expect(result.oneHundred.wallU).toBeCloseTo(0.86, 5);
   expect(result.oneHundred.floorU).toBeCloseTo(0.85, 5);
   expect(result.oneHundred.roofU).toBeCloseTo(0.17, 5);
-  expect(result.oneTwentyFive.wallU).toBeCloseTo(0.77, 5);
+  expect(result.oneTwentyFive.wallU).toBeCloseTo(0.39, 5);
 });
 
 test('external door presets carry the RdSAP 10 Table 26 default U-values', async ({ page }) => {
@@ -645,7 +645,7 @@ test('browser calculation uses signed gains, chimney ACH and room allowances', a
       rad_lounge_len: '4',
       rad_lounge_wid: '3',
       rad_lounge_outside: '1',
-      hl_lounge_wall_type: 'Cavity wall, insulated',
+      hl_lounge_wall_type: 'Brick, filled cavity, brick + plaster (50mm mineral wool)',
       hl_lounge_window_type: 'No windows',
       hl_lounge_window_count: '0',
       hl_lounge_door_type: 'No external door',
@@ -702,6 +702,7 @@ test('Lounge shows numbered internal walls with direct lengths and temperatures'
     await waitForRender();
 
     const count = document.getElementById('hl_lounge_internal_wall_count');
+    set('hl_lounge_wall_type', 'Brick, filled cavity, brick + plaster (50mm mineral wool)');
     const rows = [1, 2, 3, 4].map(index => ({
       hidden: document.getElementById(`hl_lounge_internal_segment_${index}_wrap`).hidden,
       lengthLabel: document.querySelector(
@@ -788,7 +789,7 @@ test('internal doors use the global plywood-faced hollow-core survey default and
     set('hl_lounge_internal_wall_type', 'Heated room, aerated block');
     set('hl_lounge_internal_segment_1_length', '13');
     set('hl_lounge_internal_segment_1_adjacent_temp', '10');
-    set('hl_lounge_wall_type', 'Cavity wall, insulated');
+    set('hl_lounge_wall_type', 'Brick, filled cavity, brick + plaster (50mm mineral wool)');
     set('hl_lounge_window_type', 'No windows');
     set('hl_lounge_door_type', 'No external door');
     set('hl_lounge_floor_type', 'Insulated solid ground floor');
@@ -875,7 +876,7 @@ test('10 degree internal walls remain in the property heat loss', async ({ page 
     set('hl_reheat_factor', '1');
     set('hl_exposed_location', '1');
     set('hl_high_ceiling_factor', '1');
-    set('hl_lounge_wall_type', 'Cavity wall, insulated');
+    set('hl_lounge_wall_type', 'Brick, filled cavity, brick + plaster (50mm mineral wool)');
     set('hl_lounge_window_type', 'No windows');
     set('hl_lounge_door_type', 'No external door');
     set('hl_lounge_floor_type', 'Insulated solid ground floor');
@@ -930,7 +931,7 @@ test('floor and roof boundaries use the correct reference temperatures', async (
     set('hl_lounge_indoor_temp', '21');
     set('hl_outdoor_temp', '-4');
     set('hl_ground_temp', '6');
-    set('hl_lounge_wall_type', 'Cavity wall, insulated');
+    set('hl_lounge_wall_type', 'Brick, filled cavity, brick + plaster (50mm mineral wool)');
     set('hl_lounge_window_type', 'No windows');
     set('hl_lounge_door_type', 'No external door');
     set('hl_lounge_floor_type', 'Insulated solid ground floor');
@@ -982,6 +983,7 @@ test('Lounge warns when entered internal walls exceed the remaining perimeter', 
     set('rad_lounge_wid', '5');
     set('rad_lounge_outside', '1');
     set('hl_lounge_internal_wall_count', '3');
+    set('hl_lounge_wall_type', 'Brick, filled cavity, brick + plaster (50mm mineral wool)');
     set('hl_lounge_internal_wall_type', 'Heated room, aerated block');
     set('hl_lounge_floor_type', 'Insulated solid ground floor');
     set('hl_lounge_loft_type', 'Plasterboard with 200mm insulation');
@@ -1037,6 +1039,7 @@ test('Lounge assessment explains incomplete heat loss and BBOE derates radiator 
     choose(`rad_${key}_wid`, '5');
     choose(`rad_${key}_outside`, '1');
     choose(`hl_${key}_internal_wall_count`, '0');
+    choose(`hl_${key}_wall_type`, 'Brick, filled cavity, brick + plaster (50mm mineral wool)');
     const outcome = document.getElementById(`rad_${key}_outcome`);
     const existingWrap = document.getElementById(`hl_${key}_existing_radiator_fields`);
     choose(`rad_${key}_outcome`, 'New radiator required');
@@ -1146,7 +1149,7 @@ test('shows the radiator outcome, required kW and usable laptop input width', as
     rad_lounge_wid: '4',
     rad_lounge_outside: '1',
     hl_lounge_internal_wall_count: '0',
-    hl_lounge_wall_type: 'Cavity wall, insulated',
+    hl_lounge_wall_type: 'Brick, filled cavity, brick + plaster (50mm mineral wool)',
     hl_lounge_window_type: 'No windows',
     hl_lounge_window_count: '0',
     hl_lounge_door_type: 'No external door',
@@ -1188,7 +1191,7 @@ test('shows the radiator outcome, required kW and usable laptop input width', as
   expect(existingRecordedWithNewSizing.resultText).toContain('Existing radiator:');
   expect(existingRecordedWithNewSizing.replacementAvailable).toBe(true);
   await page.locator('#rad_lounge_outcome').selectOption('Assess existing radiator');
-  await page.locator('#rad_lounge_ex_size').selectOption('600(h) x 1000(w) K1');
+  await page.locator('#rad_lounge_ex_size').selectOption('300(h) x 500(w) K1');
   const undersizedOptions = await page.evaluate(() => {
     const field = document.getElementById('rad_lounge_new_size');
     const room = window.heatLossResultsV60.rooms.find(item => item.key === 'lounge');

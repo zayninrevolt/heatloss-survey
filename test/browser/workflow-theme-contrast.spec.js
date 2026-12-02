@@ -21,7 +21,7 @@ for (const width of [1280, 390]) for (const theme of ['light', 'dark']) {
     await page.locator('#radsTab').click(); await check('Rads unstarted');
     await page.locator('#hl_calculation_assumptions > summary').click(); await check('Rads assumptions');
     await page.evaluate(() => {
-      const values={r_ceiling:'2.4',hl_outdoor_temp:'-3',hl_ground_temp:'10',hl_property_age_band:'H',hl_bridge_method:'Percentage',rad_lounge_len:'4',rad_lounge_wid:'3',rad_lounge_outside:'1',hl_lounge_internal_wall_count:'0',hl_lounge_wall_type:'Cavity wall, insulated',hl_lounge_window_type:'No windows',hl_lounge_door_type:'No external door',hl_lounge_floor_type:'Insulated solid ground floor',hl_lounge_loft_type:'Solid concrete ceiling to another flat, uninsulated',hl_lounge_ventilation_mode:'Automatic',hl_lounge_ventilation_device:'No additional vent or flue'};
+      const values={r_ceiling:'2.4',hl_outdoor_temp:'-3',hl_ground_temp:'10',hl_property_age_band:'H',hl_bridge_method:'Percentage',rad_lounge_len:'4',rad_lounge_wid:'3',rad_lounge_outside:'1',hl_lounge_internal_wall_count:'0',hl_lounge_wall_type:'Brick, filled cavity, brick + plaster (50mm mineral wool)',hl_lounge_window_type:'No windows',hl_lounge_door_type:'No external door',hl_lounge_floor_type:'Insulated solid ground floor',hl_lounge_loft_type:'Solid concrete ceiling to another flat, uninsulated',hl_lounge_ventilation_mode:'Automatic',hl_lounge_ventilation_device:'No additional vent or flue'};
       for(const[id,value] of Object.entries(values)) {
         const field=document.getElementById(id); if(!field) throw Error('Missing '+id);
         field.value=value; if(field.value!==value) throw Error('Rejected '+id);
