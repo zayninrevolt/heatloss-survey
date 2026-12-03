@@ -4813,6 +4813,10 @@
               return `<td class="input">${radiatorScheduleExistingLocationCell(key)}</td>`;
             }
             if (field === "new_size") {
+              const room = window.heatLossResultsV60 && window.heatLossResultsV60.rooms.find(room => room.key === key);
+              if (room && room.partialRetention && window.retainedRadiatorPlanHtmlV60) {
+                return `<td class="input"><small>${window.retainedRadiatorPlanHtmlV60(room)}</small></td>`;
+              }
               const secondSize = val(`rad_${key}_new_size_2`);
               return `<td class="input">${radiatorScheduleNewSizeCell(key)}${secondSize ? `<br>${cell(`rad_${key}_new_size_2`)}` : ""}</td>`;
             }
@@ -9044,7 +9048,7 @@
     <script src="src/interstorey-ui.js?v=1"></script>
     <script src="src/wall-presets.js?v=2"></script>
     <script src="src/wall-picker.js?v=5"></script>
-    <script src="combined-heatloss.js?v=151"></script>
+    <script src="combined-heatloss.js?v=152"></script>
     <script src="src/report-cover.js?v=4"></script>
     <script src="src/workflow-qol.js?v=1"></script>
     <script src="src/layout-model.js?v=1"></script>

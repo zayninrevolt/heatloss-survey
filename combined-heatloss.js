@@ -1936,7 +1936,7 @@
   }
 
   function recommendStelradElite(requiredWatts, indoor, currentSelection, key, roomName,
-    existingReplacement) {
+    existingReplacement, forceSingle) {
     var temperature = window.RadiatorSizing.meanWaterDeltaT({
       flow: Number(stringValue('hl_radiator_temperature')) || 75, room: indoor
     });
@@ -1982,7 +1982,7 @@
           return option.size !== existingOnly.size;
         })
         : singleOptions;
-      usesTwo = !existingOnly && (quantityChoice === '2' ||
+      usesTwo = !forceSingle && !existingOnly && (quantityChoice === '2' ||
         (quantityChoice === 'Automatic' && !singleOptions.length));
       if (!usesTwo) {
         options = existingOnly ? [existingOnly].concat(recommendedSingleOptions) : singleOptions;
@@ -3241,6 +3241,24 @@
         '_ex_radiator_' + index + '_wrap');
       if (wrap) wrap.hidden = index > quantity;
       var field = configureExistingRadiatorField(result, index);
+      var keepField = document.getElementById('rad_' + result.key + '_ex_keep' +
+        (index > 1 ? '_' + index : ''));
+      if (keepField) {
+        keepField.closest('.field').hidden = quantity < 2 || result.customerRefused ||
+          Boolean(result.sharedRadiatorHostName);
+        if (keepField.dataset.keepWired !== 'yes') {
+          keepField.dataset.keepWired = 'yes';
+          keepField.addEventListener('change', function () {
+            var replacement = document.getElementById('rad_' + result.key + '_new_size');
+            if (replacement) {
+              replacement.value = '';
+              replacement.dataset.userSelected = 'no';
+            }
+            if (typeof update === 'function') update();
+            persistCombinedData();
+          });
+        }
+      }
       if (index === 1) firstField = field;
     }
     if (quantityField && quantityField.dataset.existingRadiatorWired !== 'yes') {
@@ -3263,6 +3281,9 @@
       newQuantityField.addEventListener('change', function () {
         newQuantityField.dataset.existingQuantityLinked = 'no';
       });
+    }
+    if (newQuantityField && newQuantityField.closest('.field')) {
+      newQuantityField.closest('.field').hidden = Boolean(result.partialRetention);
     }
     return firstField;
   }
@@ -3333,6 +3354,26 @@
       field.title = 'The customer refused radiator work for this room.';
       if (secondWrap) secondWrap.hidden = true;
       if (secondField) secondField.value = '';
+      return { first: field, second: secondField };
+    }
+
+    if (result.partialRetention) {
+      if (secondWrap) secondWrap.hidden = true;
+      if (secondField) secondField.value = '';
+      var replacementIndex = result.replacedRadiatorIndexes[0];
+      setRadiatorFieldLabel(result.key, 'new_size', result.roomName +
+        (replacementIndex ? ' - Replacement for radiator ' + replacementIndex : ' - No replacement'));
+      field.setAttribute('aria-label', result.roomName + ' - Replacement radiator');
+      populateRadiatorSelect(field, radiator ? (radiator.displayOptions || radiator.options) : [],
+        radiator && radiator.selected ? radiator.selected.size : '',
+        !result.retentionComplete ? 'Confirm the kept radiator output first' :
+          result.replacementRequirementWatts <= 0 ? 'Kept radiator output covers the requirement' :
+          !replacementIndex ? 'Both radiators kept, additional heat required' :
+          'Choose one replacement for the remaining demand',
+        result.replacementRequirementWatts, false, false);
+      field.disabled = !result.complete || !result.retentionComplete || !replacementIndex ||
+        result.replacementRequirementWatts <= 0;
+      field.title = 'Only the remaining demand after the kept radiator output is used to size this replacement.';
       return { first: field, second: secondField };
     }
 
@@ -3679,7 +3720,9 @@
                 : '.')) +
         '</div>';
     }
-    if (result.keepingExistingAdequateRadiator && result.radiator) {
+    if (result.partialRetention) {
+      radiatorHtml += '<div class="hl-radiator-result">' + retainedRadiatorPlanHtml(result) + '</div>';
+    } else if (result.keepingExistingAdequateRadiator && result.radiator) {
       radiatorHtml += '<div class="hl-radiator-result"><b>Existing radiator kept:</b> ' +
         escapeHtml(result.existingRadiator.size) + ' gives ' +
         (result.existingRadiator.watts / 1000).toFixed(2) +
@@ -3870,6 +3913,86 @@
     }
   }
 
+  // Use the final demand after internal transfers and shared-room grouping.
+  // Emitters being removed must never contribute to the new output total.
+  function applyRetainedRadiatorPlan(room) {
+    room.partialRetention = false;
+    room.retainedRadiators = [];
+    room.retainedRadiatorWatts = 0;
+    room.retentionComplete = true;
+    room.replacedRadiatorIndexes = [];
+    room.replacementRequirementWatts = room.radiatorRequirementWatts;
+    if (numberValue('rad_' + room.key + '_ex_quantity', 1) !== 2 || room.customerRefused ||
+        room.newRadiatorDeclined || room.sharedRadiatorHostName) return;
+    var keepIndexes = [1, 2].filter(function (index) {
+      return stringValue('rad_' + room.key + '_ex_keep' + (index > 1 ? '_' + index : '')) === 'yes';
+    });
+    if (!keepIndexes.length) return;
+    room.partialRetention = true;
+    room.keepingExistingAdequateRadiator = false;
+    room.replacedRadiatorIndexes = [1, 2].filter(function (index) { return !keepIndexes.includes(index); });
+    room.warnings = room.warnings.filter(function (warning) {
+      return !/^(No single radiator option|No two-radiator combination|Selected radiator output is above|Kept radiator|Both radiators are kept)/.test(warning);
+    });
+    keepIndexes.forEach(function (index) {
+      var unit = existingRadiatorUnitForRoom(room.key, room.indoor, room.roomName, index);
+      var suffix = index > 1 ? '_' + index : '';
+      var basis = stringValue('rad_' + room.key + '_ex_custom_temp' + suffix);
+      var confirmed = unit && (!unit.customOutput || (basis.trim() !== '' && Number(basis) > 0 &&
+        Math.abs(Number(basis) - currentRadiatorDeltaT(room.indoor)) < 0.05));
+      if (!confirmed) {
+        room.retentionComplete = false;
+        room.warnings.push('Kept radiator ' + index + ': record a recognised size or confirm its custom output at the current design temperature before sizing the replacement.');
+      }
+      if (confirmed) room.retainedRadiators.push(Object.assign({}, unit, { index: index }));
+    });
+    room.retainedRadiatorWatts = room.retainedRadiators.reduce(function (sum, unit) { return sum + unit.watts; }, 0);
+    room.replacementRequirementWatts = Math.max(0, room.radiatorRequirementWatts - room.retainedRadiatorWatts);
+    room.radiator = room.complete && room.retentionComplete && room.replacedRadiatorIndexes.length &&
+      room.replacementRequirementWatts > 0
+      ? recommendStelradElite(room.replacementRequirementWatts, room.indoor,
+        stringValue('rad_' + room.key + '_new_size'), room.key, room.roomName, null, true) : null;
+    var replacement = room.radiator && room.radiator.selected;
+    var units = room.retainedRadiators.concat(replacement ? [replacement] : []);
+    room.effectiveRadiator = room.retentionComplete && units.length ? {
+      size: units.map(function (unit) { return unit.size; }).join(' + '),
+      watts: units.reduce(function (sum, unit) { return sum + unit.watts; }, 0),
+      quantity: units.length,
+      first: units[0], second: units[1]
+    } : null;
+    if (room.complete && room.retentionComplete && room.replacementRequirementWatts > 0) {
+      if (!room.replacedRadiatorIndexes.length) {
+        room.warnings.push('Both radiators are kept but their combined output is below the room requirement. Additional heat is required.');
+      } else if (!replacement && room.radiator && !room.radiator.temperatureWarning) {
+        room.warnings.push('No single radiator option meets the remaining demand within the 50% oversize limit');
+      }
+      if (replacement && replacement.watts > room.replacementRequirementWatts * 1.5 + 0.01) {
+        room.warnings.push('Selected radiator output is above the 50% oversize limit for the remaining demand; review sizing and controls.');
+      }
+    }
+  }
+
+  function retainedRadiatorPlanHtml(room) {
+    var lines = room.retainedRadiators.map(function (unit) {
+      return '<b>Existing radiator ' + unit.index + ' kept:</b> ' + escapeHtml(unit.size) +
+        ' gives ' + (unit.watts / 1000).toFixed(2) + ' kW.';
+    });
+    if (!room.complete) lines.push('Complete heat-loss details before sizing a replacement.');
+    else if (!room.retentionComplete) lines.push('Confirm the kept radiator output before sizing a replacement.');
+    else {
+      lines.push('Remaining demand: ' + (room.replacementRequirementWatts / 1000).toFixed(2) + ' kW.');
+      var replacement = room.radiator && room.radiator.selected;
+      if (replacement) lines.push('<b>Replacement for radiator ' + room.replacedRadiatorIndexes[0] +
+        ':</b> ' + escapeHtml(replacement.size) + ' gives ' + (replacement.watts / 1000).toFixed(2) + ' kW.');
+      else if (room.replacementRequirementWatts <= 0) lines.push('No new radiator is required.');
+      else lines.push('Additional heat is required; no adequate replacement has been selected.');
+      if (room.effectiveRadiator) lines.push('Kept + replacement output: ' +
+        (room.effectiveRadiator.watts / 1000).toFixed(2) + ' kW combined.');
+    }
+    return lines.join('<br>');
+  }
+  window.retainedRadiatorPlanHtmlV60 = retainedRadiatorPlanHtml;
+
   function applyHeatedInternalWallTransfers(results) {
     var byKey = {};
     results.forEach(function (room) {
@@ -3889,6 +4012,7 @@
         rawRequirement, room.radiatorConnection
       );
       refreshRadiatorRequirement(room);
+      applyRetainedRadiatorPlan(room);
     });
   }
 
@@ -3911,7 +4035,8 @@
       var host = byKey[hostKey];
       var hostSharesAnotherRadiator = host &&
         stringValue('hl_' + host.key + '_shared_radiator_with') !== '';
-      var guestHasConflictingOutcome = room.customerRefused || room.newRadiatorDeclined;
+      var guestHasConflictingOutcome = room.customerRefused || room.newRadiatorDeclined ||
+        Boolean(room.partialRetention && hostKey);
       var hostCanSupply = host && host.complete && room.complete &&
         !hostSharesAnotherRadiator && host.radiatorOutcome !== 'Customer refused' &&
         (!host.newRadiatorDeclined || Boolean(host.existingRadiator));
@@ -3979,6 +4104,7 @@
           ? 'No two-radiator combination meets the combined room requirement within the 50% oversize limit'
           : 'No single radiator option meets the combined room requirement within the 50% oversize limit');
       }
+      applyRetainedRadiatorPlan(host);
     });
   }
 
@@ -4791,6 +4917,7 @@
           Math.round(room.totalWatts) + ' W</b>' +
           (room.customerRefused
             ? '<br><small>Radiator work refused</small>'
+            : room.partialRetention ? '<br><small>' + retainedRadiatorPlanHtml(room) + '</small>'
             : room.radiatorOutcome === 'Assess existing radiator' &&
                 room.existingRadiatorAdequate
               ? '<br><small>' + escapeHtml(room.existingRadiator.size) +
@@ -5211,6 +5338,14 @@
   function buildRoomFormHtml(roomName, index) {
     var key = roomKeyFromName(roomName);
     var original = previousRoomFormHtml(roomName, index);
+    function keepChoice(radiatorIndex) {
+      var id = 'rad_' + key + '_ex_keep' + (radiatorIndex > 1 ? '_' + radiatorIndex : '');
+      return '<div class="field hl-existing-radiator-keep" hidden><label for="' + escapeHtml(id) + '">' +
+        escapeHtml(roomName) + ' - Existing radiator ' + radiatorIndex + ' action</label>' +
+        '<select id="' + escapeHtml(id) + '" data-id="' + escapeHtml(id) + '">' +
+        '<option value="">Replace this radiator</option><option value="yes">Keep this radiator</option></select>' +
+        '<small>A kept radiator contributes its design-temperature output; only the remaining demand is used to size the replacement.</small></div>';
+    }
     var existingSizePattern = new RegExp(
       '(<div class="field">\\s*<label for="rad_' + key +
       '_ex_size">[\\s\\S]*?<\\/div>)\\s*' +
@@ -5249,7 +5384,7 @@
           '" data-id="rad_' + escapeHtml(key) + '_ex_custom_temp_' + radiatorIndex +
           '" type="hidden">' +
           '<small>Required for a custom radiator or towel rail. Enter the manufacturer rating for one unit at the selected design temperature, before installation and connection derating.</small>' +
-          '</div></div>';
+          '</div>' + keepChoice(radiatorIndex) + '</div>';
       }
       return '<div id="hl_' + escapeHtml(key) + '_existing_radiator_fields">' +
         '<div class="field hl-existing-radiator-quantity">' +
@@ -5270,7 +5405,7 @@
         '<input id="rad_' + escapeHtml(key) + '_ex_custom_temp" data-id="rad_' +
         escapeHtml(key) + '_ex_custom_temp" type="hidden">' +
         '<small>Required for a custom radiator or towel rail. Enter the manufacturer rating for one unit at the selected design temperature, before installation and connection derating.</small>' +
-        '</div>' + additionalExistingFields + '</div>';
+        '</div>' + keepChoice(1) + additionalExistingFields + '</div>';
     });
     var newSizePattern = new RegExp(
       '<div class="field">\\s*<label for="rad_' + key +

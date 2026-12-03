@@ -306,6 +306,185 @@ test.beforeEach(async ({ page }) => {
   await setFields(page, base);
 });
 
+test('keeping either existing radiator sizes one replacement for the remaining demand', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await setFields(page, { rad_lounge_ex_quantity: '2',
+    rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_size_2: '600(h) x 600(w) K1',
+    rad_lounge_outcome: 'Assess existing radiator' });
+  const original = await room(page);
+  expect(original.existingRadiatorAdequate).toBe(false);
+  await expect(page.locator('#rad_lounge_ex_keep')).toBeVisible();
+  await page.locator('#rad_lounge_ex_keep').selectOption('yes');
+  let result = await room(page);
+  const catalogueWatts = Number(await page.locator('#rad_lounge_ex_size option:checked').getAttribute('data-watts'));
+  const keptWatts = catalogueWatts * original.radiatorOutputFactor * original.radiatorConnectionOutputFactor;
+  expect(result.retainedRadiators.map(unit => unit.index)).toEqual([1]);
+  expect(result.retainedRadiatorWatts).toBeCloseTo(keptWatts, 1);
+  expect(result.replacementRequirementWatts).toBeCloseTo(original.radiatorRequirementWatts - keptWatts, 1);
+  expect(result.radiator.usesTwo).toBe(false);
+  expect(result.radiator.selected.watts).toBeGreaterThanOrEqual(result.replacementRequirementWatts);
+  expect(result.effectiveRadiator.watts).toBeCloseTo(result.retainedRadiatorWatts + result.radiator.selected.watts, 6);
+  expect(result.totalWatts).toBe(original.totalWatts);
+  expect(result.warnings.join(' ')).not.toContain('A shared radiator cannot be used');
+  await expect(page.locator('#hl_lounge_second_radiator_wrap')).toBeHidden();
+  await expect(page.locator('#hl_lounge_result')).toContainText('Existing radiator 1 kept');
+  await expect(page.locator('#hl_lounge_result')).toContainText('Replacement for radiator 2');
+  const firstReplacement = result.radiator.selected.size;
+  await page.locator('#rad_lounge_ex_keep').selectOption('');
+  await page.locator('#rad_lounge_ex_keep_2').selectOption('yes');
+  result = await room(page);
+  expect(result.retainedRadiators.map(unit => unit.index)).toEqual([2]);
+  expect(result.radiator.selected.size).not.toBe(firstReplacement);
+  await expect(page.locator('#hl_lounge_result')).toContainText('Existing radiator 2 kept');
+  await expect(page.locator('#hl_lounge_result')).toContainText('Replacement for radiator 1');
+  expect(errors).toEqual([]);
+});
+
+test('kept radiator choice survives save export import reload and both printed schedules', async ({ page }, testInfo) => {
+  await setFields(page, { site_address: 'Synthetic Partial Radiator Replacement', r_job: 'KEEP-ONE',
+    rad_lounge_ex_quantity: '2', rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_size_2: '600(h) x 600(w) K1', rad_lounge_ex_loc: 'Left wall',
+    rad_lounge_ex_loc_2: 'Right wall', rad_lounge_ex_keep_2: 'yes' });
+  const before = await room(page);
+  const replacementOptions = await page.locator('#rad_lounge_new_size option').evaluateAll(options =>
+    options.filter(option => option.value && !option.disabled).map(option => option.value));
+  const chosen = replacementOptions.find(size => size !== before.radiator.selected.size);
+  expect(chosen).toBeTruthy();
+  await page.locator('#rad_lounge_new_size').selectOption(chosen);
+  await page.evaluate(() => saveSurveyAsNewV76());
+  const saved = await page.evaluate(() => getData());
+  expect(saved.rad_lounge_ex_keep_2).toBe('yes');
+  await page.reload();
+  await page.locator('#radsTab').click();
+  await expect(page.locator('#rad_lounge_ex_keep_2')).toHaveValue('yes');
+  await expect(page.locator('#rad_lounge_new_size')).toHaveValue(chosen);
+  await setFields(page, { rad_lounge_ex_keep_2: '' });
+  await page.locator('#loadFile').setInputFiles({ name: 'partial-replacement.json',
+    mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(saved)) });
+  await expect(page.locator('#rad_lounge_ex_keep_2')).toHaveValue('yes');
+  await expect(page.locator('#rad_lounge_new_size')).toHaveValue(chosen);
+  await page.locator('#hl_lounge_radiator_panel').screenshot({ path: testInfo.outputPath('keep-one-desktop.png') });
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.locator('#hl_lounge_radiator_panel').screenshot({ path: testInfo.outputPath('keep-one-tablet.png') });
+  const print = await page.evaluate(() => ({
+    rads: buildPrintHtml('Synthetic radiator plan', ['Rads'], 'landscape'),
+    heat: buildPrintHtml('Synthetic heat loss', ['Heat Loss'], 'portrait')
+  }));
+  for (const html of [print.rads, print.heat]) {
+    expect(html).toContain('Existing radiator 2 kept');
+    expect(html).toContain('Replacement for radiator 1');
+    expect(html).toContain(chosen);
+  }
+  const pdfPage = await page.context().newPage();
+  await pdfPage.setContent(print.rads);
+  await pdfPage.pdf({ path: testInfo.outputPath('kept-radiator-schedule.pdf'), landscape: true, printBackground: true });
+  await pdfPage.close();
+});
+
+test('kept radiator output follows design temperature and installation factors without double counting', async ({ page }) => {
+  await setFields(page, { rad_lounge_ex_quantity: '2',
+    rad_lounge_ex_size: '600(h) x 400(w) K1', rad_lounge_ex_size_2: '600(h) x 600(w) K1',
+    rad_lounge_ex_keep: 'yes' });
+  const initial = await room(page);
+  await setFields(page, { hl_radiator_temperature: '75' });
+  let result = await room(page);
+  // 600 mm K1 = 1000 W/m at DT50, width 0.4 m, DT49 factor 0.974, BBOE 0.96.
+  expect(result.retainedRadiatorWatts).toBeCloseTo(1000 * 0.4 * 0.974 * 0.96, 6);
+  expect(result.retainedRadiatorWatts).toBeGreaterThan(initial.retainedRadiatorWatts);
+  expect(result.replacementRequirementWatts).toBeCloseTo(result.radiatorRequirementWatts - result.retainedRadiatorWatts, 6);
+  expect(result.effectiveRadiator.watts).toBeCloseTo(result.retainedRadiatorWatts + result.radiator.selected.watts, 6);
+  expect(result.totalWatts).toBe(initial.totalWatts);
+  await setFields(page, { hl_lounge_radiator_finish: '0.85' });
+  result = await room(page);
+  expect(result.retainedRadiatorWatts).toBeCloseTo(1000 * 0.4 * 0.974 * 0.96 * 0.85, 6);
+  await expect(page.locator('#rad_lounge_output')).toHaveValue((result.effectiveRadiator.watts / 1000).toFixed(2));
+});
+
+test('missing or stale kept custom output blocks replacement sizing until confirmed', async ({ page }) => {
+  await setFields(page, { rad_lounge_ex_quantity: '2', rad_lounge_ex_keep: 'yes' });
+  let result = await room(page);
+  expect(result.retentionComplete).toBe(false);
+  expect(result.radiator).toBeNull();
+  await expect(page.locator('#rad_lounge_new_size')).toBeDisabled();
+  await expect(page.locator('#hl_lounge_result')).toContainText('Confirm the kept radiator output');
+  await setFields(page, { rad_lounge_ex_size: 'Custom radiator or towel rail', rad_lounge_ex_custom_kw: '0.3' });
+  result = await room(page);
+  expect(result.retentionComplete).toBe(true);
+  expect(result.retainedRadiatorWatts).toBeCloseTo(300 * 0.96, 6);
+  await expect(page.locator('#rad_lounge_new_size')).toBeEnabled();
+  await setFields(page, { hl_radiator_temperature: '65' });
+  result = await room(page);
+  expect(result.retentionComplete).toBe(false);
+  expect(result.retainedRadiatorWatts).toBe(0);
+  expect(result.radiator).toBeNull();
+  await expect(page.locator('#rad_lounge_new_size')).toBeDisabled();
+  await setFields(page, { rad_lounge_ex_custom_kw: '0.4' });
+  result = await room(page);
+  expect(result.retentionComplete).toBe(true);
+  expect(result.retainedRadiatorWatts).toBeCloseTo(400 * 0.96, 6);
+  expect(result.radiator.selected.watts).toBeGreaterThanOrEqual(result.replacementRequirementWatts);
+});
+
+test('keeping both radiators never invents a replacement and warns when heat is still needed', async ({ page }) => {
+  await setFields(page, { rad_lounge_ex_quantity: '2', rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_size_2: '600(h) x 600(w) K1', rad_lounge_ex_keep: 'yes', rad_lounge_ex_keep_2: 'yes' });
+  let result = await room(page);
+  expect(result.radiator).toBeNull();
+  expect(result.effectiveRadiator.watts).toBe(result.existingRadiator.watts);
+  expect(result.replacementRequirementWatts).toBeGreaterThan(0);
+  expect(result.warnings.join(' ')).toContain('Both radiators are kept');
+  await expect(page.locator('#rad_lounge_new_size')).toBeDisabled();
+  await setFields(page, { hl_radiator_temperature: '75', rad_lounge_ex_size: '600(h) x 1400(w) K2' });
+  result = await room(page);
+  expect(result.replacementRequirementWatts).toBe(0);
+  expect(result.radiator).toBeNull();
+  await expect(page.locator('#hl_lounge_result')).toContainText('No new radiator is required');
+});
+
+test('one-existing-radiator and customer refusal ignore inactive keep flags', async ({ page }) => {
+  await setFields(page, { rad_lounge_ex_quantity: '2', rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_size_2: '600(h) x 600(w) K1', rad_lounge_ex_keep_2: 'yes' });
+  await setFields(page, { rad_lounge_ex_quantity: '1' });
+  let result = await room(page);
+  expect(result.partialRetention).toBe(false);
+  expect(result.retainedRadiatorWatts).toBe(0);
+  await expect(page.locator('#rad_lounge_ex_keep')).toBeHidden();
+  await expect(page.locator('#rad_lounge_ex_keep_2')).toBeHidden();
+  await setFields(page, { rad_lounge_ex_quantity: '2', rad_lounge_outcome: 'Customer refused' });
+  result = await room(page);
+  expect(result.partialRetention).toBe(false);
+  expect(result.effectiveRadiator.watts).toBe(result.existingRadiator.watts);
+  await expect(page.locator('#rad_lounge_ex_keep')).toBeHidden();
+});
+
+test('shared room host subtracts kept output from the final combined requirement', async ({ page }) => {
+  const hall = Object.fromEntries(Object.entries(base).filter(([key]) => key.includes('lounge')).map(([key, value]) => [key.replace('lounge', 'hallway'), value]));
+  await setFields(page, { ...hall, hl_hallway_indoor_temp: '18',
+    rad_lounge_ex_quantity: '2', rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_size_2: '600(h) x 600(w) K1', rad_lounge_ex_keep: 'yes',
+    hl_hallway_shared_radiator_with: 'lounge' });
+  const result = await room(page);
+  expect(result.sharedRadiatorRoomNames).toContain('Hallway');
+  expect(result.replacementRequirementWatts).toBeCloseTo(result.radiatorRequirementWatts - result.retainedRadiatorWatts, 6);
+  expect(result.radiator.usesTwo).toBe(false);
+  expect(result.effectiveRadiator.watts).toBeGreaterThanOrEqual(result.radiatorRequirementWatts);
+});
+
+test('incomplete heat loss never prints a kept-radiator plan as requiring no new radiator', async ({ page }) => {
+  await setFields(page, { rad_lounge_ex_quantity: '2', rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_keep: 'yes', hl_lounge_floor_type: '' });
+  const result = await room(page);
+  expect(result.complete).toBe(false);
+  const printedRow = await page.evaluate(() => {
+    const doc = new DOMParser().parseFromString(buildPrintHtml('Incomplete', ['Heat Loss'], 'portrait'), 'text/html');
+    return Array.from(doc.querySelectorAll('#heatLossSheetV60 tr')).find(row => row.cells[0].textContent === 'Lounge').textContent;
+  });
+  expect(printedRow).toContain('Complete heat-loss details before sizing a replacement');
+  expect(printedRow).not.toContain('No new radiator is required');
+});
+
 test('Rads uses one active room editor with a persistent room navigator', async ({ page }) => {
   await expect(page.locator('#hl_room_navigator')).toBeVisible();
   await expect(page.locator('.hl-room-editor.is-active')).toHaveCount(1);
