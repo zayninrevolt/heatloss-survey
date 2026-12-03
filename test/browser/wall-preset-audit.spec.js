@@ -34,11 +34,15 @@ test('audited wall U-values and provenance reach the live calculation and printe
   await set(page, { hl_lounge_wall_known_u:'6' }); expect((await room(page)).complete).toBe(false);
 });
 
-test('all supported wall options show their U-value, source and source-matched diagram', async ({ page }) => {
+test('supported wall menu includes every catalogue option', async ({ page }) => {
   await setup(page);
   const options = await page.locator('#hl_lounge_wall_type option').evaluateAll(ns => ns.map(n => n.value).filter(Boolean));
   expect(options).toEqual(catalogue.entries.map(e => e.label));
-  for (const entry of catalogue.entries.filter(e => !e.custom)) {
+});
+
+for (const entry of catalogue.entries.filter(e => !e.custom)) {
+  test(`wall preset ${entry.id} shows its U-value, source and source-matched diagram`, async ({ page }) => {
+    await setup(page);
     await set(page, { hl_property_age_band:'C', hl_lounge_wall_type:entry.label });
     const resolved = await room(page);
     expect(resolved.complete, entry.label).toBe(true);
@@ -47,8 +51,8 @@ test('all supported wall options show their U-value, source and source-matched d
     await expect(description).toContainText(entry.u.toFixed(2) + ' W/m²K');
     await expect(description).toContainText(entry.source);
     expect(await page.evaluate(() => buildPrintHtml('Wall source', ['Heat Loss'], 'portrait'))).toContain(entry.source);
-  }
-});
+  });
+}
 
 test('retired saved wall selections remain identifiable, persistently block sizing, and do not silently change material', async ({ page }) => {
   await setup(page);
