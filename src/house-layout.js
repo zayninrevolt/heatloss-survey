@@ -100,7 +100,7 @@
  function reload(){
   if(field.value===lastRaw)return;lastRaw=field.value;legacy=false;loadError=false;
   try{var value=cached();legacy=value.version===1;state=legacy?M.empty():M.decode(value);status(legacy?'Old room-box sketch retained. Back up before replacing it.':'');}catch(error){state=M.empty();loadError=true;status('Saved layout could not be read. Export a backup before replacing it.');}
-  selected=null;placingRadiator=null;placingService=null;if(tool==='radiator'||tool==='service')tool='select';draft=null;start=null;splitDraft=null;previewFloor=null;gesture=null;history=[];analyses.clear();closeSheet();render();
+  selected=null;placingRadiator=null;placingService=null;if(tool==='radiator'||tool==='service')tool='select';draft=null;start=null;splitDraft=null;previewFloor=null;gesture=null;history=[];analyses.clear();closeSheet();render();fit();
  }
  function save(){
   var old=field.value,previous=loadError?'':old,savedHistory=history.slice(),cell=selected;
@@ -108,7 +108,8 @@
   try{var clean=M.decode(state),raw=JSON.stringify(clean);if(loadError)history=[];if(raw!==old){history.push(previous);if(history.length>20)history.shift();}state=clean;field.value=raw;lastRaw=raw;loadError=false;legacy=false;win.update();render();status('Plan updated · measurements unchanged');return true;}
   catch(error){lastRaw=null;reload();history=savedHistory;selected=cell;render();status(error.message);return false;}
  }
- function fit(){view={x:0,y:0,w:640,h:480};paint();}
+ function serviceView(){return {x:-160,y:-120,w:960,h:720};}
+ function fit(){view=tool==='service'||(floor().services||[]).length?serviceView():{x:0,y:0,w:640,h:480};paint();}
  function create(points){floor().outline=points;floor().walls=[];floor().labels=[];if(floor().radiators!==undefined)floor().radiators=[];if(floor().services!==undefined)floor().services=[];placingService=null;draft=null;start=null;tool='select';selected=M.spaces(floor())[0].anchor;closeSheet();fit();save();}
  function shape(value){if(floor().outline.length&&!win.confirm('Replace this floor drawing, its sketch labels, radiator markers and service symbols? Survey measurements are unchanged.'))return;closeSheet();if(value==='custom'){draft=[];start=null;tool='select';render();}else create(M.outline(value));}
  panel.querySelectorAll('[data-shape]').forEach(function(b){b.onclick=function(){shape(b.dataset.shape);};});
@@ -151,23 +152,24 @@
  function serviceId(){var i=1,used=new Set((floor().services||[]).map(function(s){return s.id;}));while(used.has('s'+i))i++;return 's'+i;}
  $('layoutAddService').onclick=function(){
   openSheet('Add service symbol','<p>Choose a symbol, then tap its position. External meters can sit outside the floor outline.</p><div class="plan-sheet-actions">'+M.serviceTypes.map(function(t){return '<button type="button" data-add-service="'+t.type+'">'+esc(t.label)+'</button>';}).join('')+'</div>');
-  sheet.querySelectorAll('[data-add-service]').forEach(function(b){b.onclick=function(){placingService={id:serviceId(),type:b.dataset.addService};tool='service';closeSheet();status('Place '+serviceInfo(placingService.type).label.toLowerCase()+'.');render();svg.focus({preventScroll:true});};});
+  sheet.querySelectorAll('[data-add-service]').forEach(function(b){b.onclick=function(){placingService={id:serviceId(),type:b.dataset.addService};tool='service';closeSheet();status('Place '+serviceInfo(placingService.type).label.toLowerCase()+'.');render();fit();svg.focus({preventScroll:true});};});
  };
  function updateService(p,g){
-  if(p.some(function(n){return !Number.isFinite(n);})||p[0]<0||p[0]>80||p[1]<0||p[1]>60){previewFloor=null;status('Drop inside the drawing. Position unchanged.');paint();return;}
-  var next=clone(g.base),marker={id:g.id,type:g.serviceType,point:p.map(function(n){return Math.round(n*2)/2;})},exists=false;
+  var position=p.map(function(n){return Math.round(n*2)/2;});
+  if(!M.servicePoint(position)){previewFloor=null;status('Drop inside the drawing or its outside border. Position unchanged.');paint();return;}
+  var next=clone(g.base),marker={id:g.id,type:g.serviceType,point:position},exists=false;
   next.services=(next.services||[]).map(function(s){if(s.id!==g.id)return s;exists=true;return marker;});if(!exists)next.services.push(marker);previewFloor=next;paint();
  }
  function moveService(e,g){
   var client={x:e.clientX,y:e.clientY-(g.touch&&g.existing&&!g.tapMove?72:0)},box=svg.getBoundingClientRect();
   if(client.x<box.left||client.x>box.right||client.y<box.top||client.y>box.bottom){previewFloor=null;status('Drop inside the drawing. Position unchanged.');paint();return;}
-  var q=new win.DOMPoint(client.x,client.y).matrixTransform(svg.getScreenCTM().inverse()),p=[q.x/8,q.y/8];
+  var p=servicePosition(client.x,client.y);
   if(!g.touch&&g.offset)p=[p[0]+g.offset[0],p[1]+g.offset[1]];updateService(p,g);
  }
  function serviceOptions(id){
   var s=(floor().services||[]).find(function(s){return s.id===id;});if(!s)return;
   openSheet(serviceInfo(s.type).label+' position','<p>Visual position only. Survey measurements and heat-loss calculations are unchanged.</p><div class="plan-sheet-actions"><button type="button" id="layoutRepositionService">Reposition symbol</button><button type="button" id="layoutRemoveService">Remove symbol</button></div>');
-  $('layoutRepositionService').onclick=function(){placingService={id:s.id,type:s.type};tool='service';closeSheet();render();svg.focus({preventScroll:true});};
+  $('layoutRepositionService').onclick=function(){placingService={id:s.id,type:s.type};tool='service';closeSheet();render();fit();svg.focus({preventScroll:true});};
   $('layoutRemoveService').onclick=function(){floor().services=floor().services.filter(function(s){return s.id!==id;});if(save()){closeSheet();svg.focus({preventScroll:true});}};
  }
  function updateRadiator(p,g){
@@ -188,6 +190,7 @@
  }
  $('layoutAddRadiator').addEventListener('pointerdown',function(e){if(e.button!==0||this.disabled)return;e.preventDefault();beginRadiator(e,null,true);});
  $('layoutAddRadiator').onclick=function(e){if(e.detail===0){var s=chosen()||spaces(floor())[0],id=radiatorId(),r=R.snap(spaces(floor()),[s.anchor%80+.5,Math.floor(s.anchor/80)+.5],{cell:s.anchor});updateRadiator(r.point,{id:id,base:clone(floor()),room:s.anchor});if(previewFloor){replaceFloor(previewFloor);previewFloor=null;save();var el=svg.querySelector('[data-plan-radiator="'+id+'"]');if(el)el.focus({preventScroll:true});}}};
+ function servicePosition(x,y){var p=new win.DOMPoint(x,y).matrixTransform(svg.getScreenCTM().inverse());return [p.x/8,p.y/8];}
  function point(e){var p=new win.DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());return [Math.max(0,Math.min(80,Math.round(p.x/8))),Math.max(0,Math.min(60,Math.round(p.y/8)))];}
  function near(a,b){return Math.hypot(a[0]-b[0],a[1]-b[1])*8*scale()<=23;}
  function aligned(a,b){return Math.abs(b[0]-a[0])>=Math.abs(b[1]-a[1])?[b[0],a[1]]:[a[0],b[1]];}
@@ -221,8 +224,8 @@
   }
   var service=target.closest('[data-plan-service]'),armed=tool==='service'&&placingService;
   if(armed||(service&&['select','adjust'].includes(tool))){
-   var s=armed?placingService:floor().services.find(function(s){return s.id===service.dataset.planService;});
-   gesture={type:'service',id:s.id,serviceType:s.type,base:clone(floor()),existing:(floor().services||[]).some(function(a){return a.id===s.id;}),tapMove:!!armed,moved:false,x:e.clientX,y:e.clientY,touch:e.pointerType==='touch',offset:armed?[0,0]:[s.point[0]-p[0],s.point[1]-p[1]]};tool='service';render();if(armed)moveService(e,gesture);return;
+   var s=armed?placingService:floor().services.find(function(s){return s.id===service.dataset.planService;}),servicePoint=servicePosition(e.clientX,e.clientY);
+   gesture={type:'service',id:s.id,serviceType:s.type,base:clone(floor()),existing:(floor().services||[]).some(function(a){return a.id===s.id;}),tapMove:!!armed,moved:false,x:e.clientX,y:e.clientY,touch:e.pointerType==='touch',offset:armed?[0,0]:[s.point[0]-servicePoint[0],s.point[1]-servicePoint[1]]};tool='service';render();if(armed)moveService(e,gesture);return;
   }
   var radiator=target.closest('[data-plan-radiator]');if(radiator&&['select','adjust'].includes(tool)){var nearest=(floor().radiators||[]).map(function(r){var g=R.geometry(spaces(floor()),r);return {id:r.id,distance:Math.hypot(g.x-p[0],g.y-p[1])};}).sort(function(a,b){return a.distance-b.distance;})[0];beginRadiator(e,nearest.id,false);return;}
   if(tool==='radiator'){gesture={type:'radiator',id:placingRadiator||radiatorId(),tapMove:true,base:clone(floor()),offset:[0,0],x:e.clientX,y:e.clientY,touch:e.pointerType==='touch',client:{x:e.clientX,y:e.clientY}};moveRadiator(e,gesture);return;}
@@ -314,7 +317,9 @@
  `;doc.head.appendChild(printStyle);
  function image(f,front){
   var hasServices=(f.services||[]).length>0,key=hasServices?'<g data-service-key="true" role="group" aria-label="Layout symbol key"><rect x="8" y="484" width="624" height="32" rx="5" fill="#f1f5f8"/><text x="16" y="504" font-family="Arial,sans-serif" font-size="12" font-weight="700" fill="#253b52">Key</text>'+M.serviceTypes.map(function(t,i){var x=64+i*111;return '<g transform="translate('+x+' 501) scale(.55)">'+serviceGlyph(t.type)+'</g><text x="'+(x+14)+'" y="505" font-family="Arial,sans-serif" font-size="12" fill="#253b52">'+esc(t.label)+'</text>';}).join('')+'</g>':'';
-  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 '+(hasServices?520:480)+'" width="640" height="'+(hasServices?520:480)+'" role="img" aria-label="'+esc(f.name)+' floor plan">'+drawing(f,false,front)+'<text x="16" y="20" font-family="Arial,sans-serif" font-size="12" fill="#253b52">'+esc(f.name)+'</text><text x="16" y="470" font-family="Arial,sans-serif" font-size="10" fill="#253b52">Not to scale</text>'+((f.radiators||[]).length?'<text x="624" y="470" text-anchor="end" font-family="Arial,sans-serif" font-size="10" fill="#8c291a">Radiator symbols: visual positions only</text>':'')+key+'</svg>';
+  var diagram=drawing(f,false,front),bounds=serviceView();
+  if(hasServices)diagram='<svg x="0" y="0" width="640" height="480" viewBox="'+[bounds.x,bounds.y,bounds.w,bounds.h].join(' ')+'" data-service-canvas="true">'+diagram+'</svg>';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 '+(hasServices?520:480)+'" width="640" height="'+(hasServices?520:480)+'" role="img" aria-label="'+esc(f.name)+' floor plan">'+diagram+'<text x="16" y="20" font-family="Arial,sans-serif" font-size="12" fill="#253b52">'+esc(f.name)+'</text><text x="16" y="470" font-family="Arial,sans-serif" font-size="10" fill="#253b52">Not to scale</text>'+((f.radiators||[]).length?'<text x="624" y="470" text-anchor="end" font-family="Arial,sans-serif" font-size="10" fill="#8c291a">Radiator symbols: visual positions only</text>':'')+key+'</svg>';
  }
  async function saveImage(){if(draft||!floor().outline.length)return;var f=M.decode(state).floors.find(function(f){return f.id===floorId;}),front=state.front,button=this,url;button.disabled=true;try{url=win.URL.createObjectURL(new win.Blob([image(f,front)],{type:'image/svg+xml;charset=utf-8'}));var img=new win.Image();img.src=url;await img.decode();var c=doc.createElement('canvas');c.width=1280;c.height=(f.services||[]).length?1040:960;var ctx=c.getContext('2d');if(!ctx)throw Error('Image export unavailable.');ctx.drawImage(img,0,0,c.width,c.height);var blob=await new Promise(function(resolve){c.toBlob(resolve,'image/png');});if(!blob)throw Error('Image export failed.');var a=doc.createElement('a'),u=win.URL.createObjectURL(blob);a.href=u;a.download='layout-'+(f.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'floor')+'.png';doc.body.appendChild(a);a.click();a.remove();win.setTimeout(function(){win.URL.revokeObjectURL(u);},1000);status('Floor-plan image downloaded.');}catch(error){status('Could not save the image. '+error.message);}finally{if(url)win.URL.revokeObjectURL(url);button.disabled=!floor().outline.length||!!draft;}}
  // Floor text is escaped; each SVG contains only escaped labels and validated geometry.
