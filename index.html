@@ -4781,10 +4781,39 @@
           .join("<br>");
       }
 
+      function radiatorScheduleKeptRows(roomName, key, room) {
+        const sharedCell = (field) => `<td class="input" rowspan="2">${cell(`rad_${key}_${field}`)}</td>`;
+        return [1, 2].map((index) => {
+          const suffix = index === 2 ? '_2' : '';
+          const kept = val(`rad_${key}_ex_keep${suffix}`) === 'yes';
+          const replacement = !kept && room.radiator && room.radiator.selected;
+          const newSize = kept ? 'No replacement'
+            : !room.complete ? 'Complete survey'
+              : !room.retentionComplete ? 'Confirm kept radiator'
+                : room.replacementRequirementWatts <= 0 ? 'No replacement'
+                  : replacement ? replacement.size : 'Not selected';
+          return `<tr style="${index === 1 ? 'break-after:avoid;page-break-after:avoid' : 'break-before:avoid;page-break-before:avoid'}">
+            ${index === 1 ? `<td rowspan="2">${escapeHtml(roomName)}</td>` +
+              ['len', 'wid', 'outside'].map(sharedCell).join('') : ''}
+            <td class="input">${cell(`rad_${key}_ex_size${suffix}`)}</td>
+            <td class="input">${cell(`rad_${key}_ex_loc${suffix}`)}</td>
+            ${index === 1 ? sharedCell('ex_trv') : ''}
+            <td class="input">${escapeHtml(newSize)}</td>
+            <td class="input">${replacement ? cell(`rad_${key}_new_loc`) : ''}</td>
+            <td class="input">${replacement ? cell(`rad_${key}_new_trv`) : ''}</td>
+            ${index === 1 ? ['sill', 'kw', 'tc', 'laminate', 'output'].map(sharedCell).join('') : ''}
+          </tr>`;
+        }).join('');
+      }
+
       function renderRads() {
         const rows = allRoomNames()
           .map((roomName) => {
             const key = roomKeyFromName(roomName);
+            const room = window.heatLossResultsV60 && window.heatLossResultsV60.rooms.find(room => room.key === key);
+            if (room && room.partialRetention) {
+              return radiatorScheduleKeptRows(roomName, key, room);
+            }
 
             return `
       <tr>
@@ -4813,10 +4842,6 @@
               return `<td class="input">${radiatorScheduleExistingLocationCell(key)}</td>`;
             }
             if (field === "new_size") {
-              const room = window.heatLossResultsV60 && window.heatLossResultsV60.rooms.find(room => room.key === key);
-              if (room && room.partialRetention && window.retainedRadiatorPlanHtmlV60) {
-                return `<td class="input"><small>${window.retainedRadiatorPlanHtmlV60(room)}</small></td>`;
-              }
               const secondSize = val(`rad_${key}_new_size_2`);
               return `<td class="input">${radiatorScheduleNewSizeCell(key)}${secondSize ? `<br>${cell(`rad_${key}_new_size_2`)}` : ""}</td>`;
             }

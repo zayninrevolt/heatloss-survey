@@ -342,6 +342,58 @@ test('keeping either existing radiator sizes one replacement for the remaining d
   expect(errors).toEqual([]);
 });
 
+async function printedRadiatorRows(page, roomName = 'Lounge') {
+  return page.evaluate(roomName => {
+    const doc = new DOMParser().parseFromString(buildPrintHtml('Radiator layout', ['Rads'], 'landscape'), 'text/html');
+    const table = doc.querySelector('table.sheet.rads');
+    const grid = [];
+    Array.from(table.rows).forEach((row, rowIndex) => {
+      grid[rowIndex] ||= [];
+      let column = 0;
+      Array.from(row.cells).forEach(cell => {
+        while (grid[rowIndex][column] !== undefined) column++;
+        for (let r = 0; r < cell.rowSpan; r++) {
+          grid[rowIndex + r] ||= [];
+          for (let c = 0; c < cell.colSpan; c++) {
+            grid[rowIndex + r][column + c] = cell.textContent.trim();
+          }
+        }
+        column += cell.colSpan;
+      });
+    });
+    return grid.filter(row => row[0] === roomName);
+  }, roomName);
+}
+
+for (const keptIndex of [1, 2]) {
+  test(`radiator schedule preserves row order and concise sizes when keeping radiator ${keptIndex}`, async ({ page }, testInfo) => {
+    await setFields(page, { rad_lounge_ex_quantity: '2',
+      rad_lounge_ex_size: '600(h) x 400(w) K1', rad_lounge_ex_size_2: '600(h) x 600(w) K1',
+      rad_lounge_ex_loc: 'Dining side with a long recorded location that wraps',
+      rad_lounge_ex_loc_2: 'Lounge side',
+      ['rad_lounge_ex_keep' + (keptIndex === 2 ? '_2' : '')]: 'yes' });
+    const result = await room(page);
+    const replacementIndex = keptIndex === 1 ? 2 : 1;
+    const rows = await printedRadiatorRows(page);
+    expect(rows).toHaveLength(2);
+    expect(rows.map(row => row[4])).toEqual(['600(h) x 400(w) K1', '600(h) x 600(w) K1']);
+    expect(rows.map(row => row[5])).toEqual(['Dining side with a long recorded location that wraps', 'Lounge side']);
+    expect(rows[keptIndex - 1][7]).toBe('No replacement');
+    expect(rows[replacementIndex - 1][7]).toBe(result.radiator.selected.size);
+    for (const row of rows) {
+      expect(row[7]).not.toMatch(/kW|gives|demand|combined|Existing radiator|Replacement for/);
+      expect(row[14]).toBe((result.effectiveRadiator.watts / 1000).toFixed(2));
+    }
+    const print = await page.evaluate(() => buildPrintHtml('Ordered radiators', ['Rads'], 'landscape'));
+    const preview = await page.context().newPage();
+    await preview.setContent(print);
+    await preview.emulateMedia({ media: 'print' });
+    await preview.screenshot({ path: testInfo.outputPath('ordered-radiators.png'), fullPage: true });
+    await preview.pdf({ path: testInfo.outputPath('ordered-radiators.pdf'), landscape: true, printBackground: true });
+    await preview.close();
+  });
+}
+
 test('kept radiator choice survives save export import reload and both printed schedules', async ({ page }, testInfo) => {
   await setFields(page, { site_address: 'Synthetic Partial Radiator Replacement', r_job: 'KEEP-ONE',
     rad_lounge_ex_quantity: '2', rad_lounge_ex_size: '600(h) x 400(w) K1',
@@ -372,15 +424,43 @@ test('kept radiator choice survives save export import reload and both printed s
     rads: buildPrintHtml('Synthetic radiator plan', ['Rads'], 'landscape'),
     heat: buildPrintHtml('Synthetic heat loss', ['Heat Loss'], 'portrait')
   }));
-  for (const html of [print.rads, print.heat]) {
-    expect(html).toContain('Existing radiator 2 kept');
-    expect(html).toContain('Replacement for radiator 1');
-    expect(html).toContain(chosen);
-  }
+  expect(print.heat).toContain('Existing radiator 2 kept');
+  expect(print.heat).toContain('Replacement for radiator 1');
+  expect(print.heat).toContain(chosen);
+  const printedRows = await printedRadiatorRows(page);
+  expect(printedRows.map(row => row[7])).toEqual([chosen, 'No replacement']);
+  expect(print.rads).not.toContain('Kept + replacement output:');
   const pdfPage = await page.context().newPage();
   await pdfPage.setContent(print.rads);
   await pdfPage.pdf({ path: testInfo.outputPath('kept-radiator-schedule.pdf'), landscape: true, printBackground: true });
   await pdfPage.close();
+});
+
+test('radiator schedule keeps blank positions and incomplete statuses without output commentary', async ({ page }) => {
+  await setFields(page, { rad_lounge_ex_quantity: '2',
+    rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_loc_2: 'Second position', rad_lounge_ex_keep: 'yes' });
+  let result = await room(page);
+  let rows = await printedRadiatorRows(page);
+  expect(rows).toHaveLength(2);
+  expect(rows.map(row => row[5])).toEqual(['', 'Second position']);
+  expect(rows.map(row => row[7])).toEqual(['No replacement', result.radiator.selected.size]);
+  await setFields(page, { rad_lounge_ex_size: '' });
+  rows = await printedRadiatorRows(page);
+  expect(rows.map(row => row[7])).toEqual(['No replacement', 'Confirm kept radiator']);
+  await setFields(page, { hl_lounge_floor_type: '' });
+  rows = await printedRadiatorRows(page);
+  expect(rows.map(row => row[7])).toEqual(['No replacement', 'Complete survey']);
+});
+
+test('radiator schedule prints no replacement for both kept positions without duplicating output text', async ({ page }) => {
+  await setFields(page, { rad_lounge_ex_quantity: '2', rad_lounge_ex_size: '600(h) x 400(w) K1',
+    rad_lounge_ex_size_2: '600(h) x 600(w) K1', rad_lounge_ex_keep: 'yes', rad_lounge_ex_keep_2: 'yes' });
+  const result = await room(page);
+  const rows = await printedRadiatorRows(page);
+  expect(rows.map(row => row[7])).toEqual(['No replacement', 'No replacement']);
+  expect(rows.map(row => row[14])).toEqual(Array(2).fill((result.effectiveRadiator.watts / 1000).toFixed(2)));
+  await expect(page.locator('#hl_lounge_result')).toContainText('Both radiators are kept');
 });
 
 test('kept radiator output follows design temperature and installation factors without double counting', async ({ page }) => {
