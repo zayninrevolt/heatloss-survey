@@ -739,6 +739,22 @@ test('custom internal-door rating blocks typos only where the rating is used', a
   expect((await room(page)).totalWatts).toBeCloseTo(original.totalWatts, 8);
 });
 
+test('internal door areas distinguish each door from the total on screen and print', async ({ page }) => {
+  await setFields(page, { hl_lounge_internal_wall_count: '1',
+    hl_lounge_internal_wall_type: 'Heated room, stud and plasterboard',
+    hl_lounge_internal_segment_1_length: '11', hl_lounge_internal_segment_1_adjacent_temp: '10',
+    hl_lounge_internal_door_count: '2' });
+  const result = await room(page);
+  const area = 2 * 0.762 * 1.981;
+  expect(result.internalDoorArea).toBeCloseTo(area, 9);
+  expect(result.internalWallWatts).toBeCloseTo(((11 * 2.4 - area) * 1.76 + area * 2) * 11, 8);
+  const label = 'Internal doors: 2 × 1.51 m² (3.02 m² total)';
+  expect(await page.locator('#hl_lounge_result').textContent()).toContain(label);
+  const print = await page.evaluate(() => buildPrintHtml('Door areas', ['Heat Loss'], 'portrait'));
+  expect(print).toContain(label);
+  expect(print).not.toMatch(/Internal doors: 2 × 3.02/);
+});
+
 test('flat rooflights replace opaque roof area instead of adding overlapping loss', async ({ page }) => {
   const opaque = await room(page);
   expect(opaque.complete).toBe(true);

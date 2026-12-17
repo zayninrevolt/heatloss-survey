@@ -3559,6 +3559,13 @@
       ' W (' + (requirementWatts / 1000).toFixed(2) + ' kW).';
   }
 
+  function internalDoorAreaText(room, compact) {
+    var each = STANDARD_INTERNAL_DOOR_AREA.toFixed(2);
+    var unit = compact && room.internalDoorCount === 1 ? 'm²' : ' m²';
+    return room.internalDoorCount + ' × ' + each + unit +
+      (room.internalDoorCount > 1 ? ' (' + room.internalDoorArea.toFixed(2) + ' m² total)' : '');
+  }
+
   function renderRoomResult(result) {
     renderRoomGeometry(result);
     updateRadiatorRequirementDisplay(result);
@@ -3846,8 +3853,8 @@
         ? ' &nbsp; Internal-wall gain: ' + Math.round(result.internalWallWatts) + ' W'
         : '';
       var internalDoorDetails = result.internalDoorCount > 0
-        ? ' &nbsp; Internal doors: ' + result.internalDoorCount + ' × ' +
-          result.internalDoorArea.toFixed(2) + ' m² at U ' + result.internalDoorU.toFixed(2)
+        ? ' &nbsp; Internal doors: ' + internalDoorAreaText(result, false) +
+          ' at U ' + result.internalDoorU.toFixed(2)
         : '';
       var radiatorFactorDetails = result.radiatorOutputFactor !== 1
         ? ' &nbsp; Installation/finish output factor: ×' +
@@ -4832,8 +4839,8 @@
             : '') + '</td>' +
           '<td>' + uValueAssumption(room.internalWallType, room.internalWallU, room.internalWallLength > 0 && room.internalWallU > 0) +
           (room.internalDoorCount > 0
-            ? '<br>Internal doors: ' + room.internalDoorCount + ' × ' +
-              room.internalDoorArea.toFixed(2) + 'm², U ' + room.internalDoorU.toFixed(2) +
+            ? '<br>Internal doors: ' + internalDoorAreaText(room, true) +
+              ', U ' + room.internalDoorU.toFixed(2) +
               ' (' + escapeHtml(room.internalDoorType) + ')'
             : '') +
           (room.adjacentRoomName ? '<br>Adjacent: ' + escapeHtml(room.adjacentRoomName) + ' (' + room.adjacentIndoor.toFixed(0) + '°C)' :
