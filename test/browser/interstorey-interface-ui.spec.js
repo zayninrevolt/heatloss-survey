@@ -56,6 +56,14 @@ test('unequal footprints use the measured overlap and account for the exposed re
  expect(l.ventilation.envelopeArea).toBeCloseTo(11*2.4+20+12,8);
  expect(u.ventilation.envelopeArea).toBeCloseTo(11*2.4+12+4,8);
  expect(JSON.parse(await page.locator('#hl_interstorey_interfaces').inputValue())[0].area).toBe(8);
+ await setFields(page,{hl_kitchen_interstorey_floor_remainder:'Uninsulated exposed floor'});
+ ref=await page.evaluate(()=>window.referenceNaturalCheckV1);expect(ref.available,ref.reason).toBe(true);
+ const exposed=ref.result.rooms[1].elements.find(e=>e.name==='unshared-floor');
+ expect(exposed.totalWatts).toBeCloseTo((1.20+0.15)*4*(18+2.7),8);
+ await setFields(page,{hl_property_age_band:'H'});
+ ref=await page.evaluate(()=>window.referenceNaturalCheckV1);expect(ref.available).toBe(false);expect(ref.reason).toMatch(/legacy estimate/);
+ await setFields(page,{hl_kitchen_interstorey_floor_remainder:'Insulated exposed floor',hl_lounge_floor_type:'Uninsulated exposed floor'});
+ ref=await page.evaluate(()=>window.referenceNaturalCheckV1);expect(ref.available).toBe(false);expect(ref.reason).toMatch(/legacy estimate/);
 });
 test('three-storey links use distinct shared records and signed downward heat flow',async({page})=>{
  await setup(page);

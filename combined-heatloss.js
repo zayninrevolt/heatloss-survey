@@ -705,7 +705,7 @@
       openingMeasurementFieldsHtml(key, 'door', 2, 'Door 2') +
       '</div>' +
       fieldHtml('hl_' + key + '_floor_type', 'Floor', 'select', optionsFromMap(VALUES.floor),
-        'Solid ground floors use the property ground temperature. Suspended and exposed floors use the outdoor design temperature.') +
+        'Solid ground floors use the property ground temperature. Suspended and exposed floors use the outdoor design temperature. Uninsulated exposed floors use U 1.20 for bands A to G (RdSAP 10 Table 20 as-built estimate); otherwise verify the legacy U 0.70.') +
       '<input type="hidden" id="hl_' + escapeHtml(key) +
       '_floor_adjacent_temp" data-id="hl_' + escapeHtml(key) + '_floor_adjacent_temp">' +
       fieldHtml('hl_' + key + '_loft_type', 'Ceiling or loft', 'select', optionsFromMap(VALUES.loft),
@@ -1708,6 +1708,17 @@
     return Number.isFinite(value) ? value : 0;
   }
 
+  // RdSAP 10 §5.13 Table 20: use the A to G as-built benchmark only.
+  // Later as-built ratings assume insulation not evidenced by this selection.
+  function floorRating(type, age) {
+    if (type !== 'Uninsulated exposed floor') return { u: mappedValue('floor', type) };
+    if (/^[A-G]$/.test(age)) return { u: 1.2, source: 'RdSAP 10 Table 20, A to G as-built estimate' };
+    return {
+      u: mappedValue('floor', type), source: 'Legacy estimate, verify construction',
+      warning: 'Uninsulated exposed floor: U 0.70 is a legacy estimate outside confirmed age bands A to G. Verify the floor construction before sizing.'
+    };
+  }
+
   function radiatorOutputFactor(key) {
     var installation = numberValue('hl_' + key + '_radiator_installation', 1);
     var finish = numberValue('hl_' + key + '_radiator_finish', 1);
@@ -2533,7 +2544,8 @@
     var internalWallFactor = internalWallTemperatureFactor(internalWallType);
     var windowU = mappedValue('window', windowType);
     var doorU = mappedValue('door', doorType);
-    var floorU = mappedValue('floor', floorType);
+    var floorRatingInfo = floorRating(floorType, propertyAgeBand);
+    var floorU = floorRatingInfo.u;
     var roofU = mappedValue('loft', loftType);
     var partyCeiling = isPartyCeiling(loftType);
     // Separate flats use the agreed unheated-space design assumption, not an
@@ -2772,6 +2784,7 @@
     if (internalDoorsExceedWallArea) {
       warnings.push('Standard internal door area exceeds the entered internal wall area; reduce the door count or check the wall dimensions');
     }
+    if (floorRatingInfo.warning) warnings.push(floorRatingInfo.warning);
     if (wallConflict) warnings.push('Zero outside walls conflicts with the measured external wall length. Clear the length or correct the outside wall count.');
 
     if (manualWallExceedsRectangle) {
@@ -2937,6 +2950,7 @@
       measuredWindowArea: measuredWindowArea,
       doorType: doorType,
       measuredDoorArea: measuredDoorArea,
+      floorRatingSource: floorRatingInfo.source || '',
       floorType: floorType,
       floorExposedPerimeter: numberValue('hl_' + key + '_floor_exposed_perimeter', 0),
       floorAdjacentTemperature: floorAdjacentTemperatureText === ''
@@ -4567,6 +4581,8 @@
         element('window', room.windowArea, room.windowU, outside, 'external-default');
         element('door', room.doorArea, room.doorU, outside, 'external-default');
         if (room.floorU > 0) {
+          var floorWarning = floorRating(room.floorType, age).warning;
+          if (floorWarning) throw Error(room.roomName + ': ' + floorWarning);
           envelope += room.floorArea;
           element('floor', room.floorArea, room.floorU, room.indoor - room.floorDeltaT, 'external-default');
         }
@@ -4590,7 +4606,9 @@
               (side === 'floor' ? 'floor' : 'ceiling') + ' area (' + area.toFixed(2) + ' m²)');
           }
           envelope += area;
-          element('unshared-' + side, area, map[type], outside, 'external-default');
+          var rating = side === 'floor' ? floorRating(type, age) : { u: map[type] };
+          if (rating.warning) throw Error(room.roomName + ': ' + rating.warning);
+          element('unshared-' + side, area, rating.u, outside, 'external-default');
         }
         if (room.loftType === HEATED_CEILING_TYPE) remainder('roof',boundaries.ceilingRemainderArea);
         if (room.floorType === HEATED_FLOOR_TYPE) remainder('floor',boundaries.floorRemainderArea);
@@ -4860,6 +4878,7 @@
           (room.doorArea > 0 ? '<br>' + room.doorArea.toFixed(2) + 'm² ' +
             (room.measuredDoorArea ? 'from dimensions' : 'entered area') : '') + '</td>' +
           '<td>' + uValueAssumption(room.floorType, room.floorU, room.floorU > 0) +
+          (room.floorRatingSource ? '<br>' + escapeHtml(room.floorRatingSource) : '') +
           (room.floorExposedPerimeter > 0
             ? '<br>Exposed perimeter: ' + room.floorExposedPerimeter.toFixed(2) + 'm'
             : '') + '</td>' +

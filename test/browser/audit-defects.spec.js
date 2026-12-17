@@ -777,6 +777,28 @@ test('zero outside walls conflicts with a retained measurement until reconciled'
 });
 
 
+test('early exposed floor uses the Table 20 benchmark only for A to G', async ({ page }) => {
+  await setFields(page, { hl_property_age_band: 'C', hl_bridge_method: 'None', rad_lounge_outside: '2',
+    hl_lounge_external_wall_length: '7', hl_lounge_floor_type: 'Uninsulated exposed floor' });
+  const early = await room(page);
+  expect(early.floorU).toBe(1.2);
+  expect(early.floorDeltaT).toBe(24);
+  expect(early.totalWatts).toBeCloseTo(957.888, 8);
+  expect(early.propertyWatts).toBeCloseTo(early.totalWatts, 8);
+  expect(early.radiatorRequirementWatts).toBeCloseTo(early.totalWatts, 8);
+  expect(await page.evaluate(() => buildPrintHtml('Floor', ['Heat Loss'], 'portrait'))).toContain('RdSAP 10 Table 20');
+  for (const age of ['A', 'G', 'H', 'Unknown']) {
+    await setFields(page, { hl_property_age_band: age });
+    const result = await room(page);
+    const legacy = age === 'H' || age === 'Unknown';
+    expect(result.floorU).toBe(legacy ? 0.7 : 1.2);
+    expect(result.warnings.some(w => /exposed floor.*0.70/.test(w))).toBe(legacy);
+  }
+  await setFields(page, { hl_property_age_band: 'C', hl_lounge_floor_type: 'Floor above partially heated premises' });
+  expect((await room(page)).floorU).toBe(0.7);
+});
+
+
 test('flat rooflights replace opaque roof area instead of adding overlapping loss', async ({ page }) => {
   const opaque = await room(page);
   expect(opaque.complete).toBe(true);
