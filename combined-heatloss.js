@@ -2385,7 +2385,8 @@
       : automaticInternalWallCount ? suggestedInternalWallCount
         : legacySegmentCount || suggestedInternalWallCount;
     var enteredWallLength = numberValue('hl_' + key + '_external_wall_length', 0);
-    var wallLength = enteredWallLength > 0
+    var wallConflict = stringValue('rad_' + key + '_outside') === '0' && enteredWallLength > 0;
+    var wallLength = !wallConflict && enteredWallLength > 0
       ? enteredWallLength
       : estimatedWallLength(length, width, outsideWallCount);
     var assumedWall = enteredWallLength <= 0 && outsideWallCount > 0;
@@ -2627,7 +2628,7 @@
     if (ventilationMode === 'Manual override' && !manualAchValid) {
       missing.push('manual air-change rate');
     }
-    var complete = dimensionsComplete && missing.length === 0 && !openingsExceedWallArea &&
+    var complete = dimensionsComplete && missing.length === 0 && !wallConflict && !openingsExceedWallArea &&
       !internalDoorsExceedWallArea;
     var adjacentKey = stringValue('hl_' + key + '_internal_adjacent_room');
     var adjacentName = allRoomNames().find(function (candidate) {
@@ -2771,6 +2772,8 @@
     if (internalDoorsExceedWallArea) {
       warnings.push('Standard internal door area exceeds the entered internal wall area; reduce the door count or check the wall dimensions');
     }
+    if (wallConflict) warnings.push('Zero outside walls conflicts with the measured external wall length. Clear the length or correct the outside wall count.');
+
     if (manualWallExceedsRectangle) {
       warnings.push('Exposed wall length exceeds the simple rectangular perimeter; check this irregular-room measurement');
     }

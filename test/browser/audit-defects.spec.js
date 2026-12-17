@@ -755,6 +755,28 @@ test('internal door areas distinguish each door from the total on screen and pri
   expect(print).not.toMatch(/Internal doors: 2 × 3.02/);
 });
 
+test('zero outside walls conflicts with a retained measurement until reconciled', async ({ page }) => {
+  await setFields(page, { hl_bridge_method: 'None', hl_lounge_external_wall_length: '7', rad_lounge_outside: '2' });
+  const prior = await room(page);
+  expect(prior.totalWatts).toBeCloseTo(645.288, 8);
+  await setFields(page, { rad_lounge_outside: '0' });
+  const conflict = await room(page);
+  expect(conflict.complete).toBe(false);
+  expect(conflict.wallLength).toBe(0);
+  expect(conflict.propertyWatts).toBe(0);
+  expect(conflict.radiator).toBeNull();
+  expect(conflict.warnings.join(' ')).toMatch(/zero outside walls/i);
+  expect(await page.evaluate(() => buildPrintHtml('Audit', ['Heat Loss'], 'portrait'))).toMatch(/zero outside walls/i);
+  await expect(page.locator('#hl_lounge_external_wall_length')).toHaveValue('7');
+  await setFields(page, { rad_lounge_outside: '2' });
+  expect((await room(page)).totalWatts).toBeCloseTo(prior.totalWatts, 8);
+  await setFields(page, { rad_lounge_outside: '0', hl_lounge_external_wall_length: '' });
+  const internal = await room(page);
+  expect(internal.complete).toBe(true);
+  expect(internal.totalWatts).toBeCloseTo(prior.totalWatts - 0.52 * 7 * 2.4 * 24, 8);
+});
+
+
 test('flat rooflights replace opaque roof area instead of adding overlapping loss', async ({ page }) => {
   const opaque = await room(page);
   expect(opaque.complete).toBe(true);
