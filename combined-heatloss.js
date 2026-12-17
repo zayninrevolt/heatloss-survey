@@ -3089,8 +3089,30 @@
     return label;
   }
 
+  var replacementMenus = new WeakMap();
   function populateRadiatorSelect(field, options, selectedSize, placeholderText,
     requiredWatts, individual, includeNoneOption, noneOptionLabel) {
+    var choices = (options || []).map(function (option) {
+      return {
+        height: option.height, size: option.size, disabled: Boolean(option.disabled),
+        label: radiatorOptionLabel(option, requiredWatts, individual),
+        watts: option.outputUnverified ? null : option.watts.toFixed(2)
+      };
+    });
+    var signature = JSON.stringify([placeholderText, includeNoneOption, noneOptionLabel, choices]);
+    var previous = replacementMenus.get(field);
+    if (!previous || previous.signature !== signature || previous.first !== field.firstChild ||
+        previous.count !== field.options.length) {
+      rebuildReplacementMenu(field, choices, placeholderText, includeNoneOption, noneOptionLabel);
+      replacementMenus.set(field, { signature: signature, first: field.firstChild, count: field.options.length });
+    }
+    // An unchanged list can still have a different selection or revert to its placeholder.
+    var valid = selectedSize && (selectedSize === NO_NEW_RADIATOR_SELECTION ||
+      choices.some(function (option) { return option.size === selectedSize && !option.disabled; }));
+    field.value = valid ? selectedSize : '';
+  }
+
+  function rebuildReplacementMenu(field, choices, placeholderText, includeNoneOption, noneOptionLabel) {
     field.innerHTML = '';
     var placeholder = document.createElement('option');
     placeholder.value = '';
@@ -3104,7 +3126,7 @@
       field.appendChild(noneChoice);
     }
     var groups = {};
-    (options || []).forEach(function (option) {
+    choices.forEach(function (option) {
       if (!groups[option.height]) {
         groups[option.height] = document.createElement('optgroup');
         groups[option.height].label = option.height + 'mm high';
@@ -3112,17 +3134,11 @@
       }
       var choice = document.createElement('option');
       choice.value = option.size;
-      choice.textContent = radiatorOptionLabel(option, requiredWatts, individual);
+      choice.textContent = option.label;
       choice.disabled = Boolean(option.disabled);
-      if (!option.outputUnverified) choice.dataset.watts = option.watts.toFixed(2);
+      if (option.watts !== null) choice.dataset.watts = option.watts;
       groups[option.height].appendChild(choice);
     });
-    if (selectedSize && (selectedSize === NO_NEW_RADIATOR_SELECTION ||
-        (options || []).some(function (option) {
-          return option.size === selectedSize && !option.disabled;
-        }))) {
-      field.value = selectedSize;
-    }
   }
 
   // A catalogue belongs to the actual select, not the room key: restoration
@@ -3485,6 +3501,16 @@
     return Math.max(0, Number(length) || 0).toFixed(2).replace(/\.00$/, '');
   }
 
+  // Compare the final display string, not just watts: geometry, warnings and
+  // shared-room details can change independently of the headline result.
+  var roomMarkup = new WeakMap();
+  function setRoomMarkup(element, html) {
+    var previous = roomMarkup.get(element);
+    if (previous && previous.html === html && previous.first === element.firstChild) return;
+    element.innerHTML = html;
+    roomMarkup.set(element, { html: html, first: element.firstChild });
+  }
+
   function renderRoomGeometry(result) {
     var geometry = document.getElementById('hl_' + result.key + '_geometry');
     var internalSection = document.getElementById('hl_' + result.key + '_internal_wall');
@@ -3496,19 +3522,19 @@
     var hasDimensions = result.length > 0 && result.width > 0;
     if (geometry) {
       if (!hasDimensions) {
-        geometry.textContent = 'Enter the room length and width to see its wall geometry.';
+        setRoomMarkup(geometry, 'Enter the room length and width to see its wall geometry.');
       } else if (result.enteredWallLength > 0) {
-        geometry.innerHTML = '<span>Room perimeter <strong>' +
+        setRoomMarkup(geometry, '<span>Room perimeter <strong>' +
           formatWallLength(result.perimeter) + ' m</strong></span><span>Exposed <strong>' +
           formatWallLength(result.enteredWallLength) + ' m</strong></span><span>Internal <strong>' +
-          formatWallLength(result.calculatedInternalWallLength) + ' m</strong></span>';
+          formatWallLength(result.calculatedInternalWallLength) + ' m</strong></span>');
       } else if (result.wallLength > 0) {
-        geometry.innerHTML = '<span>Room perimeter <strong>' +
+        setRoomMarkup(geometry, '<span>Room perimeter <strong>' +
           formatWallLength(result.perimeter) + ' m</strong></span><span>Exposed estimate <strong>' +
-          formatWallLength(result.wallLength) + ' m</strong></span><span>Enter an exposed-wall measurement to calculate the remaining internal walls.</span>';
+          formatWallLength(result.wallLength) + ' m</strong></span><span>Enter an exposed-wall measurement to calculate the remaining internal walls.</span>');
       } else {
-        geometry.innerHTML = '<span>Room perimeter <strong>' +
-          formatWallLength(result.perimeter) + ' m</strong></span><span>Enter an exposed-wall measurement to calculate the remaining internal walls.</span>';
+        setRoomMarkup(geometry, '<span>Room perimeter <strong>' +
+          formatWallLength(result.perimeter) + ' m</strong></span><span>Enter an exposed-wall measurement to calculate the remaining internal walls.</span>');
       }
     }
     if (internalSection) internalSection.hidden = !hasDimensions;
@@ -3618,7 +3644,7 @@
       }
       if (summary) summary.textContent = 'Refused';
       if (resultBox) {
-        resultBox.innerHTML =
+        setRoomMarkup(resultBox,
           '<div class="hl-result-main"><strong>Refused</strong></div>' +
           '<div class="hl-result-breakdown">Customer refused radiator work for this room. ' +
           (result.existingRadiator
@@ -3627,7 +3653,7 @@
           '</div>' +
           (result.warnings.length
             ? '<div class="hl-warning">' + escapeHtml(result.warnings.join('. ')) + '</div>'
-            : '');
+            : ''));
       }
       return;
     }
@@ -3654,20 +3680,20 @@
       }
       if (summary) summary.textContent = 'Incomplete heat loss';
       if (resultBox) {
-        resultBox.innerHTML =
+        setRoomMarkup(resultBox,
           '<div class="hl-result-main"><strong>Complete the heat-loss details</strong></div>' +
           '<div class="hl-result-breakdown">Existing radiator ' +
           escapeHtml(result.existingRadiator.size) + ' recorded at ' +
           (result.existingRadiator.watts / 1000).toFixed(2) +
           ' kW. Its suitability cannot be assessed until the room requirement is calculated.</div>' +
-          '<div class="hl-warning">' + escapeHtml(result.warnings.join('. ')) + '</div>';
+          '<div class="hl-warning">' + escapeHtml(result.warnings.join('. ')) + '</div>');
       }
       return;
     }
     if (!result.started) {
       clearCalculatedRadiatorFields(result.key);
       if (resultBox) {
-        resultBox.innerHTML = '<div class="hl-result-main">Enter the room length and width</div>';
+        setRoomMarkup(resultBox, '<div class="hl-result-main">Enter the room length and width</div>');
       }
       if (summary) summary.textContent = 'Uses room dimensions';
       return;
@@ -3675,8 +3701,8 @@
     if (!result.complete) {
       clearCalculatedRadiatorFields(result.key);
       if (resultBox) {
-        resultBox.innerHTML = '<div class="hl-result-main">Incomplete room</div>' +
-          '<div class="hl-warning">' + escapeHtml(result.warnings.join('. ')) + '</div>';
+        setRoomMarkup(resultBox, '<div class="hl-result-main">Incomplete room</div>' +
+          '<div class="hl-warning">' + escapeHtml(result.warnings.join('. ')) + '</div>');
       }
       if (summary) summary.textContent = 'Incomplete';
       return;
@@ -3888,7 +3914,7 @@
         ? ' &nbsp; ' + escapeHtml(result.radiatorConnection) +
           ' output factor: ×' + result.radiatorConnectionOutputFactor.toFixed(2)
         : '';
-      resultBox.innerHTML =
+      setRoomMarkup(resultBox,
         '<div class="hl-result-main"><strong>' + Math.round(result.totalWatts) +
         ' W</strong> (' + roomKw.toFixed(2) + ' kW)' +
         (result.assumedWall ? '<span class="hl-assumption">wall length estimated</span>' : '') +
@@ -3901,7 +3927,7 @@
         result.ach.toFixed(2) + ' ACH.</small></div>' + radiatorHtml +
         (result.warnings.length
           ? '<div class="hl-warning">' + escapeHtml(result.warnings.join('. ')) + '</div>'
-          : '');
+          : ''));
     }
   }
 

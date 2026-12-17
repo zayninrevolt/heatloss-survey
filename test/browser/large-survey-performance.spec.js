@@ -92,6 +92,11 @@ test('first click after editing a window opens the floor menu without repeated u
   const floor = page.locator('#hl_lounge_floor_type');
   await width.fill('1.3');
   await observeWork(page);
+  // Count the click itself, not a scheduled typing preview while scrolling.
+  await page.evaluate(() => document.addEventListener('mousedown', () => {
+    SurveyPerformance.resetStats();
+    work.calls = 0;
+  }, { once: true, capture: true }));
   await floor.click();
   await expect(floor).toBeFocused();
   const state = await page.evaluate(() => ({
@@ -127,6 +132,35 @@ test('radiator dropdowns commit linked values before one calculation', async ({ 
     expect(state.calls, id).toBe(15);
     expect(state.saves, id).toBe(1);
   }
+});
+
+test('unchanged rooms retain their results and replacement menus, but shared edits refresh them', async ({ page }) => {
+  await survey(page, 15);
+  await page.evaluate(() => {
+    const choices = document.getElementById('rad_kitchen_new_size');
+    const result = document.getElementById('hl_kitchen_result');
+    window.kitchenSnapshot = { first: choices.options[1], text: choices.textContent, result: result.firstElementChild };
+  });
+  const kitchen = () => page.evaluate(() => {
+    const choices = document.getElementById('rad_kitchen_new_size');
+    const result = document.getElementById('hl_kitchen_result');
+    return {
+      sameOption: !!choices.options[1] && choices.options[1] === kitchenSnapshot.first,
+      sameResult: !!result.firstElementChild && result.firstElementChild === kitchenSnapshot.result,
+      sameText: choices.textContent === kitchenSnapshot.text
+    };
+  });
+  const lounge = page.locator('#hl_lounge_result');
+  const original = await lounge.textContent();
+  await page.locator('#hl_lounge_floor_type').selectOption('Uninsulated solid ground floor');
+  expect(await lounge.textContent()).not.toBe(original);
+  expect(await kitchen()).toEqual({ sameOption: true, sameResult: true, sameText: true });
+  await page.evaluate(() => {
+    const design = document.getElementById('hl_radiator_temperature');
+    design.value = '75';
+    design.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect((await kitchen()).sameText).toBe(false);
 });
 
 test('existing radiator lists survive unrelated changes and refresh at new temperatures', async ({ page }) => {
