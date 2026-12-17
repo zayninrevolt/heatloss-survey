@@ -806,7 +806,7 @@
       fieldHtml('hl_internal_door_type', 'Internal door type', 'select', optionsFromMap(VALUES.internalDoor),
         'Plywood-faced hollow-core flush doors use the 2.0 W/m²K survey default. Solid-wood and glazed options are CIBSE DHDG Table 2-42 values. Use a known U-value only with manufacturer or design evidence.') +
       fieldHtml('hl_internal_door_known_u', 'Known internal-door U-value (W/m²K)', 'number', null,
-        'Only required when “Known manufacturer/design U-value” is selected. Record the evidence in Audit record and standards-reference evidence.' ) +
+        'For a known internal-door rating enter 0.05–5 W/m²K. Check the decimal point and record the evidence in Audit record and standards-reference evidence.' ) +
       '</div><button type="button" id="hl_apply_defaults">Apply to all rooms</button></details>' +
       '<details class="hl-property-defaults" id="hl_audit_evidence_details"><summary>Audit record and standards-reference evidence</summary>' +
       '<p class="hl-help"><b>Recorded for review:</b> these inputs build an auditable property record and prepare the future BS EN 12831 reference route. They do not alter the legacy boiler heat-loss calculation or radiator recommendation.</p>' +
@@ -2696,6 +2696,8 @@
       uValues: [
         { label: 'External wall', value: wallU, required: wallLength > 0 },
         { label: 'Internal wall', value: internalWallU, required: internalWallSegments.length === 0 && internalWallLength > 0 },
+        { label: 'Known internal-door', value: internalDoorCount > 0 && internalDoorUsesKnownU ? internalDoorU : null,
+          required: internalDoorCount > 0 && internalDoorUsesKnownU && internalDoorKnownUValid },
         { label: 'Window', value: windowU, required: windowArea > 0 },
         { label: 'Door', value: doorU, required: doorArea > 0 },
         { label: 'Floor', value: floorU, required: floorU > 0 },

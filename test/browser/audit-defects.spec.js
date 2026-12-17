@@ -714,6 +714,31 @@ test('single-glazed roof window counts towards room, property and emitter sizing
   expect((await room(page)).complete).toBe(false);
 });
 
+test('custom internal-door rating blocks typos only where the rating is used', async ({ page }) => {
+  await setFields(page, { hl_lounge_internal_wall_count: '1',
+    hl_lounge_internal_wall_type: 'Heated room, stud and plasterboard',
+    hl_lounge_internal_segment_1_length: '11', hl_lounge_internal_segment_1_adjacent_temp: '10',
+    hl_lounge_internal_door_count: '2' });
+  const original = await room(page);
+  expect(original.complete).toBe(true);
+  await setFields(page, { hl_internal_door_type: 'Known manufacturer/design U-value',
+    hl_internal_door_known_u: '20' });
+  for (const value of ['20', '0.01']) {
+    await setFields(page, { hl_internal_door_known_u: value });
+    const invalid = await room(page);
+    expect(invalid.complete).toBe(false);
+    expect(invalid.radiator).toBeNull();
+    expect(invalid.propertyWatts).toBe(0);
+    expect(invalid.warnings.join(' ')).toMatch(/internal.door.*0.05–5/i);
+  }
+  await setFields(page, { hl_internal_door_known_u: '2' });
+  expect((await room(page)).totalWatts).toBeCloseTo(original.totalWatts, 8);
+  await setFields(page, { hl_lounge_internal_door_count: '0', hl_internal_door_known_u: '20' });
+  expect((await room(page)).complete).toBe(true);
+  await setFields(page, { hl_internal_door_type: original.internalDoorType, hl_lounge_internal_door_count: '2' });
+  expect((await room(page)).totalWatts).toBeCloseTo(original.totalWatts, 8);
+});
+
 test('flat rooflights replace opaque roof area instead of adding overlapping loss', async ({ page }) => {
   const opaque = await room(page);
   expect(opaque.complete).toBe(true);
