@@ -3125,6 +3125,58 @@
     }
   }
 
+  // A catalogue belongs to the actual select, not the room key: restoration
+  // can replace the editor with a new element bearing the same id.
+  var installedCatalogues = new WeakMap();
+  function syncInstalledCatalogue(field, result, existingValue) {
+    var flow = Number(stringValue('hl_radiator_temperature')) || 75;
+    var previous = installedCatalogues.get(field);
+    if (previous && previous.flow === flow && previous.indoor === result.indoor &&
+        previous.room === result.roomName && previous.count === field.options.length &&
+        previous.first === field.firstChild && previous.selected === existingValue) return;
+    var returnTemperature = flow - 10;
+    var deltaT = (flow + returnTemperature) / 2 - result.indoor;
+    var correctionFactor = stelradCorrectionFactor(deltaT);
+    var options = currentRadiatorDesign(result.indoor).usable
+      ? stelradIndividualOptions(correctionFactor, {}, result.roomName, deltaT, false)
+      : [];
+    field.innerHTML = '<option value="">Select existing radiator size</option>';
+    var groups = {};
+    options.forEach(function (option) {
+      var groupKey = option.height + '-' + option.type;
+      if (!groups[groupKey]) {
+        groups[groupKey] = document.createElement('optgroup');
+        groups[groupKey].label = option.height + 'mm high, ' + option.type;
+        field.appendChild(groups[groupKey]);
+      }
+      var choice = document.createElement('option');
+      choice.value = option.size;
+      choice.textContent = option.size + ' | ' +
+        (option.watts / 1000).toFixed(2) + ' kW';
+      choice.dataset.watts = option.watts.toFixed(2);
+      groups[groupKey].appendChild(choice);
+    });
+    var customChoice = document.createElement('option');
+    customChoice.value = CUSTOM_EXISTING_RADIATOR_SELECTION;
+    customChoice.textContent = 'Custom radiator or towel rail | enter kW';
+    field.appendChild(customChoice);
+    if (existingValue && options.some(function (option) {
+      return option.size === existingValue;
+    }) || existingValue === CUSTOM_EXISTING_RADIATOR_SELECTION) {
+      field.value = existingValue;
+    } else if (existingValue) {
+      var legacy = document.createElement('option');
+      legacy.value = existingValue;
+      legacy.textContent = existingValue + (/^Myson /.test(existingValue)
+        ? ' | manufacturer output required at this design temperature'
+        : ' | unrecognised size');
+      field.insertBefore(legacy, field.children[1] || null);
+      field.value = existingValue;
+    }
+    installedCatalogues.set(field, { flow: flow, indoor: result.indoor, room: result.roomName,
+      count: field.options.length, first: field.firstChild, selected: field.value });
+  }
+
   function configureExistingRadiatorField(result, index) {
     var suffix = index > 1 ? '_' + index : '';
     var field = document.getElementById('rad_' + result.key + '_ex_size' + suffix);
@@ -3180,46 +3232,7 @@
       customOutputField.addEventListener('input', recordCustomBasis);
       customOutputField.addEventListener('change', recordCustomBasis);
     }
-    var flow = Number(stringValue('hl_radiator_temperature')) || 75;
-    var returnTemperature = flow - 10;
-    var deltaT = (flow + returnTemperature) / 2 - result.indoor;
-    var correctionFactor = stelradCorrectionFactor(deltaT);
-    var options = currentRadiatorDesign(result.indoor).usable
-      ? stelradIndividualOptions(correctionFactor, {}, result.roomName, deltaT, false)
-      : [];
-    field.innerHTML = '<option value="">Select existing radiator size</option>';
-    var groups = {};
-    options.forEach(function (option) {
-      var groupKey = option.height + '-' + option.type;
-      if (!groups[groupKey]) {
-        groups[groupKey] = document.createElement('optgroup');
-        groups[groupKey].label = option.height + 'mm high, ' + option.type;
-        field.appendChild(groups[groupKey]);
-      }
-      var choice = document.createElement('option');
-      choice.value = option.size;
-      choice.textContent = option.size + ' | ' +
-        (option.watts / 1000).toFixed(2) + ' kW';
-      choice.dataset.watts = option.watts.toFixed(2);
-      groups[groupKey].appendChild(choice);
-    });
-    var customChoice = document.createElement('option');
-    customChoice.value = CUSTOM_EXISTING_RADIATOR_SELECTION;
-    customChoice.textContent = 'Custom radiator or towel rail | enter kW';
-    field.appendChild(customChoice);
-    if (existingValue && options.some(function (option) {
-      return option.size === existingValue;
-    }) || existingValue === CUSTOM_EXISTING_RADIATOR_SELECTION) {
-      field.value = existingValue;
-    } else if (existingValue) {
-      var legacy = document.createElement('option');
-      legacy.value = existingValue;
-      legacy.textContent = existingValue + (/^Myson /.test(existingValue)
-        ? ' | manufacturer output required at this design temperature'
-        : ' | unrecognised size');
-      field.insertBefore(legacy, field.children[1] || null);
-      field.value = existingValue;
-    }
+    syncInstalledCatalogue(field, result, existingValue);
     var customSelected = field.value === CUSTOM_EXISTING_RADIATOR_SELECTION;
     if (customOutputWrap) customOutputWrap.hidden = !customSelected;
     if (customOutputField) {
@@ -3320,7 +3333,6 @@
   function configureRadiatorSelect(result) {
     var field = document.getElementById('rad_' + result.key + '_new_size');
     if (!field) return null;
-    configureExistingRadiatorSelect(result);
     var existingFieldsWrap = document.getElementById('hl_' + result.key +
       '_existing_radiator_fields');
     if (existingFieldsWrap) existingFieldsWrap.hidden = false;
@@ -3590,6 +3602,7 @@
     var summary = document.getElementById('hl_' + result.key + '_summary');
     var radKw = document.getElementById('rad_' + result.key + '_kw');
     var radOutput = document.getElementById('rad_' + result.key + '_output');
+    configureExistingRadiatorSelect(result);
     if (result.customerRefused) {
       configureRadiatorSelect(result);
       if (radKw) {
@@ -3623,7 +3636,6 @@
       }
       return;
     }
-    configureExistingRadiatorSelect(result);
     if (result.radiatorOutcome === 'Assess existing radiator' &&
         result.existingRadiator && !result.complete) {
       var incompleteRadiatorFields = configureRadiatorSelect(result);
