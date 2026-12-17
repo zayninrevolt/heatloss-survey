@@ -697,6 +697,23 @@ test('Rads keeps the external wall count with the room dimensions', async ({ pag
     .toHaveCount(1);
 });
 
+test('single-glazed roof window counts towards room, property and emitter sizing', async ({ page }) => {
+  await setFields(page, { hl_bridge_method: 'None', hl_lounge_external_wall_length: '7', rad_lounge_outside: '2' });
+  const before = await room(page);
+  expect(before.totalWatts).toBeCloseTo(645.288, 8);
+  await setFields(page, { hl_lounge_rooflight_type: 'Single-glazed roof window', hl_lounge_rooflight_area: '1' });
+  const glazed = await room(page);
+  expect(glazed.complete).toBe(true);
+  expect(glazed.rooflightU).toBe(5.3);
+  const watts = before.totalWatts + (5.3 - 0.21) * 24;
+  expect(glazed.totalWatts).toBeCloseTo(watts, 8);
+  expect(glazed.radiatorRequirementWatts).toBeCloseTo(watts, 8);
+  expect(glazed.radiator.selected.watts).toBeGreaterThanOrEqual(watts);
+  expect(await page.evaluate(() => heatLossResultsV60.totalWatts)).toBeCloseTo(watts, 8);
+  await setFields(page, { hl_lounge_loft_type: 'Heated room above' });
+  expect((await room(page)).complete).toBe(false);
+});
+
 test('flat rooflights replace opaque roof area instead of adding overlapping loss', async ({ page }) => {
   const opaque = await room(page);
   expect(opaque.complete).toBe(true);

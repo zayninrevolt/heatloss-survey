@@ -2700,7 +2700,7 @@
         { label: 'Door', value: doorU, required: doorArea > 0 },
         { label: 'Floor', value: floorU, required: floorU > 0 },
         { label: 'Roof', value: roofU, required: roofU > 0 },
-        { label: 'Rooflight', value: rooflightU, required: rooflightArea > 0 }
+        { label: 'Rooflight', preset: rooflightType, value: rooflightU, required: rooflightArea > 0 }
       ],
       radiatorOutputsKw: radiatorOutputsKw
     });

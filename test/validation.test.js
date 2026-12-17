@@ -22,6 +22,17 @@ test('party ceilings require a finite plausible adjacent-flat temperature and re
   assert.equal(validation.canRecommendRadiator(rooflightIssues), false);
 });
 
+test('only the rated single-glazed roof window can use the 5.3 exception', () => {
+  const accepts = (label, value, preset) => validation.canRecommendRadiator({
+    uValues: [{ label, value, preset, required: true }]
+  });
+  const single = 'Single-glazed roof window';
+  assert.equal(accepts('Rooflight', 5.3, single), true);
+  assert.equal(accepts('Rooflight', 5.31, single), false);
+  assert.equal(accepts('Rooflight', 5.3, 'Other'), false);
+  assert.equal(accepts('External wall', 5.3, single), false);
+});
+
 test('accepts plausible room inputs', () => {
   assert.deepEqual(validation.validateRoom({
     started: true, length: 4, width: 5, height: 2.4,

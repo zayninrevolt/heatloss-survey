@@ -82,6 +82,9 @@
     (input.uValues || []).forEach(function (entry) {
       var number = finiteValue(entry.value);
       var field = fieldId(entry.label) + '-u-value';
+      // RdSAP 10 Table 24: this whole roof window exceeds the general U-value guard.
+      if (entry.label === 'Rooflight' && entry.preset === 'Single-glazed roof window' &&
+          number === 5.3) return;
       if (entry.required && (number === null || number <= 0)) {
         add(field, 'required', 'error',
           entry.label + ' U-value is required and must be greater than zero');
