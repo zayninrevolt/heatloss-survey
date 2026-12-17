@@ -65,6 +65,70 @@ test('ordinary edits leave room storage alone but reordering still persists', as
   expect(order[1]).toEqual([b, a, ...rest]);
 });
 
+for (const n of [1, 5, 10, 15, 20, 30]) {
+  test(`one update per material change with ${n} rooms`, async ({ page }) => {
+    await survey(page, n);
+    const before = await page.evaluate(() => heatLossResultsV60.totalWatts);
+    await observeWork(page);
+    await page.locator('#hl_lounge_floor_type').selectOption('Uninsulated solid ground floor');
+    const state = await page.evaluate(() => ({
+      ...work, ...SurveyPerformance.getStats(), count: heatLossResultsV60.includedRooms.length,
+      editors: heatLossResultsV60.rooms.length, watts: heatLossResultsV60.totalWatts,
+      saved: JSON.parse(localStorage.heatLossDataV60).data.hl_lounge_floor_type
+    }));
+    expect(state.count).toBe(n);
+    expect(state.watts).toBeGreaterThan(before);
+    expect(state.saved).toBe('Uninsulated solid ground floor');
+    expect(state.calls).toBe(state.editors);
+    expect(state.renders).toBe(1);
+    expect(state.writes.heatLossDataV60).toBe(1);
+    expect(state.writes.surveyWebData).toBe(1);
+  });
+}
+
+test('first click after editing a window opens the floor menu without repeated updates', async ({ page }) => {
+  await survey(page, 15);
+  const width = page.locator('#hl_lounge_window_1_width');
+  const floor = page.locator('#hl_lounge_floor_type');
+  await width.fill('1.3');
+  await observeWork(page);
+  await floor.click();
+  await expect(floor).toBeFocused();
+  const state = await page.evaluate(() => ({
+    ...work, ...SurveyPerformance.getStats(), open: document.activeElement.matches(':open'),
+    saved: JSON.parse(localStorage.heatLossDataV60).data.hl_lounge_window_1_width
+  }));
+  await page.keyboard.press('Escape');
+  expect(state.open).toBe(true);
+  expect(state.saved).toBe('1.3');
+  expect(state.calls).toBeLessThanOrEqual(15);
+  expect(state.renders).toBeLessThanOrEqual(1);
+});
+
+test('radiator dropdowns commit linked values before one calculation', async ({ page }) => {
+  await survey(page, 15);
+  await observeWork(page);
+  for (const [id, value] of [['rad_lounge_ex_quantity', '2'], ['rad_lounge_ex_size', ''],
+    ['hl_radiator_temperature', '75']]) {
+    const state = await page.evaluate(([id, value]) => {
+      work.calls = 0;
+      work.writes = {};
+      const field = document.getElementById(id);
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      const data = JSON.parse(localStorage.heatLossDataV60).data;
+      return { calls: work.calls, saved: data[id], quantity: data.hl_lounge_rad_quantity,
+        temperature: document.getElementById('front_boiler_temp').value, saves: work.writes.heatLossDataV60 };
+    }, [id, value]);
+    expect(state.saved, id).toBe(value);
+    expect(state.quantity).toBe('2');
+    if (id === 'hl_radiator_temperature') expect(state.temperature).toBe('75');
+    expect(state.calls, id).toBe(15);
+    expect(state.saves, id).toBe(1);
+  }
+});
+
 test('existing radiator lists survive unrelated changes and refresh at new temperatures', async ({ page }) => {
   await survey(page, 15);
   await page.evaluate(() => {

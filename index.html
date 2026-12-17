@@ -2262,14 +2262,26 @@
   <h2>Customer Profile</h2>${profileFields.map(makeField).join("")}</div>`;
         if (!document.documentElement.dataset.surveyUpdateListeners) {
           document.documentElement.dataset.surveyUpdateListeners = "yes";
+          // A committed room change is followed by blur when moving to the next
+          // control. Do not make that click wait for another survey-wide update.
+          const committedRoomValues = new WeakMap();
+          const roomControl = "#radsForm [data-id]";
+          document.addEventListener("focus", ({ target }) => {
+            if (target.matches(roomControl)) committedRoomValues.set(target, target.value);
+          }, true);
           document.addEventListener("input", (event) => {
+            committedRoomValues.delete(event.target);
             if (event.target.matches("[data-id]")) scheduleInputUpdate();
           });
           document.addEventListener("change", (event) => {
             if (event.target.matches("[data-id]")) update(event);
+            if (event.target.matches(roomControl)) {
+              committedRoomValues.set(event.target, event.target.value);
+            }
           });
-          document.addEventListener("blur", (event) => {
-            if (event.target.matches("[data-id]")) update();
+          document.addEventListener("blur", ({ target }) => {
+            if (committedRoomValues.has(target) && committedRoomValues.get(target) === target.value) return;
+            if (target.matches("[data-id]")) update();
           }, true);
           window.addEventListener("pagehide", () => update());
           document.addEventListener("visibilitychange", () => {
@@ -9081,7 +9093,7 @@
     <script src="src/interstorey-ui.js?v=1"></script>
     <script src="src/wall-presets.js?v=2"></script>
     <script src="src/wall-picker.js?v=5"></script>
-    <script src="combined-heatloss.js?v=159"></script>
+    <script src="combined-heatloss.js?v=160"></script>
     <script src="src/report-cover.js?v=4"></script>
     <script src="src/workflow-qol.js?v=1"></script>
     <script src="src/layout-model.js?v=1"></script>

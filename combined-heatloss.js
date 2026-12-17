@@ -3200,7 +3200,7 @@
     }
     if (field.dataset.existingRadiatorWired !== 'yes') {
       field.dataset.existingRadiatorWired = 'yes';
-      field.addEventListener('change', function () {
+      field.addEventListener('change', function (event) {
         var replacementField = document.getElementById('rad_' + result.key + '_new_size');
         if (replacementField && radiatorOutcomeForRoom(result.key) ===
             'Assess existing radiator') {
@@ -3212,8 +3212,7 @@
           customOutputField.disabled = !customSelected;
           customOutputField.required = customSelected;
         }
-        if (typeof update === 'function') update();
-        persistCombinedData();
+        updateIfNotDelegated(event);
       });
     }
     if (locationField && locationField.dataset.existingRadiatorWired !== 'yes') {
@@ -3280,14 +3279,13 @@
           Boolean(result.sharedRadiatorHostName);
         if (keepField.dataset.keepWired !== 'yes') {
           keepField.dataset.keepWired = 'yes';
-          keepField.addEventListener('change', function () {
+          keepField.addEventListener('change', function (event) {
             var replacement = document.getElementById('rad_' + result.key + '_new_size');
             if (replacement) {
               replacement.value = '';
               replacement.dataset.userSelected = 'no';
             }
-            if (typeof update === 'function') update();
-            persistCombinedData();
+            updateIfNotDelegated(event);
           });
         }
       }
@@ -3295,14 +3293,13 @@
     }
     if (quantityField && quantityField.dataset.existingRadiatorWired !== 'yes') {
       quantityField.dataset.existingRadiatorWired = 'yes';
-      quantityField.addEventListener('change', function () {
+      quantityField.addEventListener('change', function (event) {
         if (newQuantityField &&
             newQuantityField.dataset.existingQuantityLinked !== 'no') {
           newQuantityField.value = String(Math.max(1, Math.min(2,
             Math.round(numberValue('rad_' + result.key + '_ex_quantity', 1)) || 1)));
         }
-        if (typeof update === 'function') update();
-        persistCombinedData();
+        updateIfNotDelegated(event);
       });
       quantityField.title = 'Defaults to one. Select the quantity to record each existing radiator separately.';
     }
@@ -3352,18 +3349,16 @@
     var secondWrap = document.getElementById('hl_' + result.key + '_second_radiator_wrap');
     if (field.dataset.stelradWired !== 'yes') {
       field.dataset.stelradWired = 'yes';
-      field.addEventListener('change', function () {
+      field.addEventListener('change', function (event) {
         field.dataset.userSelected = 'yes';
-        if (typeof update === 'function') update();
-        persistCombinedData();
+        updateIfNotDelegated(event);
       });
     }
     if (secondField && secondField.dataset.stelradWired !== 'yes') {
       secondField.dataset.stelradWired = 'yes';
-      secondField.addEventListener('change', function () {
+      secondField.addEventListener('change', function (event) {
         secondField.dataset.userSelected = 'yes';
-        if (typeof update === 'function') update();
-        persistCombinedData();
+        updateIfNotDelegated(event);
       });
     }
 
@@ -4331,11 +4326,8 @@
     return Boolean(calculation && calculation.includedRooms.length && calculation.totalWatts > 0);
   };
 
-  function inputChanged(event) {
-    if (!event.target || !event.target.dataset ||
-        !event.target.dataset.id) return;
-    calculateHeatLoss();
-    if (typeof update === 'function') update();
+  function updateIfNotDelegated(event) {
+    if (!event.bubbles || !event.target.matches('[data-id]')) update();
   }
 
   function refreshVentilationControls() {
@@ -4369,18 +4361,19 @@
       if (!isHeatLoss && !isSharedRoomInput) return;
       if (field.dataset.hlWired === 'yes') return;
       field.dataset.hlWired = 'yes';
+      // Native selects emit input followed by change. The delegated change
+      // handler runs update() after local metadata and linked fields are ready.
       if (isHeatLoss) {
-        field.addEventListener('input', function (event) {
-          refreshVentilationControls();
-          inputChanged(event);
-        });
-        field.addEventListener('change', function (event) {
-          refreshVentilationControls();
-          inputChanged(event);
-        });
+        if (field.tagName !== 'SELECT') {
+          field.addEventListener('input', function (event) { update(event); });
+        }
+        if (id === 'hl_ventilation_system' || id.endsWith('_ventilation_mode')) {
+          field.addEventListener('change', refreshVentilationControls);
+        }
+      } else {
+        field.addEventListener('input', persistCombinedData);
       }
-      field.addEventListener('input', persistCombinedData);
-      field.addEventListener('change', persistCombinedData);
+      if (id !== 'hl_radiator_temperature') field.addEventListener('change', updateIfNotDelegated);
     });
   }
 
@@ -4389,19 +4382,16 @@
     var frontTemperature = document.getElementById('front_boiler_temp');
     if (designTemperature && designTemperature.dataset.hlTemperatureWired !== 'yes') {
       designTemperature.dataset.hlTemperatureWired = 'yes';
-      designTemperature.addEventListener('change', function () {
+      designTemperature.addEventListener('change', function (event) {
         setValue('front_boiler_temp', designTemperature.value);
-        if (typeof update === 'function') update();
-        persistCombinedData();
+        updateIfNotDelegated(event);
       });
     }
     if (frontTemperature && frontTemperature.dataset.hlTemperatureWired !== 'yes') {
       frontTemperature.dataset.hlTemperatureWired = 'yes';
-      frontTemperature.addEventListener('change', function () {
+      frontTemperature.addEventListener('change', function (event) {
         setValue('hl_radiator_temperature', frontTemperature.value || 75);
-        calculateHeatLoss();
-        if (typeof update === 'function') update();
-        persistCombinedData();
+        updateIfNotDelegated(event);
       });
     }
   }
@@ -5163,7 +5153,7 @@
     if (radsForm && radsForm.dataset.hlDependentWired !== 'yes') {
       radsForm.dataset.hlDependentWired = 'yes';
       radsForm.addEventListener('change', function (event) {
-        if (!event.target || !event.target.id) return;
+        if (!event.target || !event.target.id || event.target.matches('[data-id]')) return;
         refreshDependentInputVisibility();
       });
     }
