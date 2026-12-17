@@ -127,10 +127,32 @@ test('a survey already on the current calculation method is not flagged', () => 
   assert.doesNotMatch(reloaded.review.join(' '), /calculation fixes/i);
 });
 
+test('material corrections flag affected old surveys once without rewriting measurements', () => {
+  const base = { _schemaVersion: 4, _calcMethodVersion: 5 };
+  for (const [fields, warning] of [
+    [{ hl_lounge_floor_type: 'Uninsulated exposed floor' }, /exposed floor/i],
+    [{ hl_room_2_interstorey_floor_remainder: 'Uninsulated exposed floor' }, /exposed floor/i],
+    [{ hl_lounge_rooflight_type: 'Single-glazed roof window' }, /roof window/i],
+    [{ hl_internal_door_type: 'Known manufacturer/design U-value', hl_internal_door_known_u: '20', hl_lounge_internal_door_count: '1' }, /internal.door/i],
+    [{ rad_room_2_outside: '0', hl_room_2_external_wall_length: '7' }, /outside wall/i]
+  ]) {
+    const original = { ...base, ...fields };
+    const result = persistence.decodeWithReport(original);
+    assert.match(result.review.join(' '), warning);
+    assert.deepEqual(result.data, { ...base, ...fields, _calcMethodVersion: 6 });
+    assert.deepEqual(original, { ...base, ...fields });
+    assert.deepEqual(persistence.decodeWithReport(result.data).review, []);
+  }
+  assert.deepEqual(persistence.decodeWithReport({ ...base, hl_lounge_floor_type: 'Floor above partially heated premises',
+    rad_lounge_outside: '', hl_lounge_external_wall_length: '7', hl_internal_door_type: 'Known manufacturer/design U-value',
+    hl_internal_door_known_u: '2', hl_lounge_internal_door_count: '1' }).review, []);
+});
+
+
 test('wall audit flags old selections without replacing their recorded labels or input data', () => {
   const source = { _schemaVersion: 4, _calcMethodVersion: 4, hl_lounge_wall_type: 'Modern insulated wall', hl_default_wall: 'Cavity wall, insulated', rad_lounge_len: '4', site_address: 'Synthetic wall migration' };
   const result = persistence.decodeWithReport(source);
-  assert.equal(result.data._calcMethodVersion, 5);
+  assert.equal(result.data._calcMethodVersion, persistence.CURRENT_CALC_METHOD_VERSION);
   assert.equal(result.data.hl_lounge_wall_type, source.hl_lounge_wall_type);
   assert.equal(result.data.hl_default_wall, source.hl_default_wall);
   assert.equal(result.data.rad_lounge_len, '4');

@@ -799,6 +799,22 @@ test('early exposed floor uses the Table 20 benchmark only for A to G', async ({
 });
 
 
+test('older material selections load with a review notice and preserved measurements', async ({ page }) => {
+  const old = await page.evaluate(() => ({ ...getData(), _calcMethodVersion: '5',
+    hl_property_age_band: 'C', hl_lounge_floor_type: 'Uninsulated exposed floor',
+    rad_lounge_outside: '0', hl_lounge_external_wall_length: '7' }));
+  await page.locator('#loadFile').setInputFiles({ name: 'old-floor.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(old)) });
+  await expect(page.locator('#appStatusMessage')).toContainText(/Review required:.*exposed floor.*outside wall/i);
+  await page.locator('#radsTab').click();
+  await expect(page.locator('#hl_lounge_external_wall_length')).toHaveValue('7');
+  expect((await room(page)).complete).toBe(false);
+  await setFields(page, { rad_lounge_outside: '2' });
+  expect((await room(page)).floorU).toBe(1.2);
+  expect((await room(page)).complete).toBe(true);
+});
+
+
 test('flat rooflights replace opaque roof area instead of adding overlapping loss', async ({ page }) => {
   const opaque = await room(page);
   expect(opaque.complete).toBe(true);

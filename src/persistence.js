@@ -6,7 +6,7 @@
   'use strict';
 
   var CURRENT_SCHEMA_VERSION = 4;
-  var CURRENT_CALC_METHOD_VERSION = 5;
+  var CURRENT_CALC_METHOD_VERSION = 6;
   var STANDARD_ADJACENT_TEMPERATURES = ['10', '18', '21', '22', '23'];
 
   var CALC_METHOD_REVIEW =
@@ -137,6 +137,25 @@
     })) {
       if (review) review.push('External-wall catalogue audited: review the recorded wall constructions and their source/age/thickness assumptions. Old wall labels are retained, not silently substituted. Retired or unrecognised selections cannot be used for radiator sizing until a sourced wall or known whole-wall U-value is selected. Recheck room heat losses before issuing this survey.');
     }
+    if (review && (!Number.isFinite(stamped) || stamped < 6)) {
+      var keys = Object.keys(data);
+      if (keys.some(function (key) {
+        return /^hl_.+_(floor_type|interstorey_floor_remainder)$/.test(key) && data[key] === 'Uninsulated exposed floor';
+      })) review.push('Recheck uninsulated exposed floors. Age bands A to G now use U 1.20 instead of 0.70. Verify other ages separately.');
+      if (keys.some(function (key) {
+        return /^hl_.+_rooflight_type$/.test(key) && data[key] === 'Single-glazed roof window';
+      })) review.push('Recheck room totals and radiator sizes: a single-glazed roof window (U 5.30) no longer blocks calculation.');
+      if (keys.some(function (key) {
+        var room = key.match(/^rad_(.+)_outside$/);
+        return room && String(data[key]) === '0' && Number(data['hl_' + room[1] + '_external_wall_length']) > 0;
+      })) review.push('Review the outside wall count and measured length before sizing. Conflicting measurements have been retained.');
+      var doorU = Number(data.hl_internal_door_known_u);
+      if (data.hl_internal_door_type === 'Known manufacturer/design U-value' && !(doorU >= 0.05 && doorU <= 5) &&
+          keys.some(function (key) { return /^hl_.+_internal_door_count$/.test(key) && Number(data[key]) > 0; })) {
+        review.push('Check the recorded internal door U-value against manufacturer data before sizing.');
+      }
+    }
+
     data._calcMethodVersion = CURRENT_CALC_METHOD_VERSION;
   }
 

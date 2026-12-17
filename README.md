@@ -4,6 +4,11 @@ A self-contained heating survey web app with room-by-room heat-loss calculations
 
 ## Heat-loss calculation
 
+**Calculation method 6.** Older surveys retain their entered data and flag affected selections for review. An explicit zero outside-wall count conflicts with a positive measured length. Resolve the discrepancy before sizing. A custom internal door U-value must be within 0.05 to 5 W/m²K when used. Door area is shown per door and in total; the heat transfer calculation is unchanged.
+
+The single-glazed roof window is an explicit U 5.30 exception ([RdSAP 10](https://bregroup.com/documents/d/bre-group/rdsap-10-specification-10-06-2025), Table 24). For **Uninsulated exposed floor** in bands A to G, the app uses the Table 20 as-built estimate of 1.20 W/m²K, including exposed portions of shared floors. This is not a measured value. For later or unknown ages the boiler estimate retains 0.70 with a warning; the reference comparison is withheld because later as-built ratings do not establish the performance of an explicitly uninsulated floor. Ground floors and floors over partially heated premises are unchanged.
+
+
 Heat loss is built into the Rads page. Each room has a Heat loss details dropdown, while the room length, room width and shared ceiling height are reused from the radiator survey.
 
 For each room, the app calculates:
