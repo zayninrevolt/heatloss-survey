@@ -4391,7 +4391,9 @@
       // handler runs update() after local metadata and linked fields are ready.
       if (isHeatLoss) {
         if (field.tagName !== 'SELECT') {
-          field.addEventListener('input', function (event) { update(event); });
+          // Keep both the draft and the active saved job current on every edit.
+          // Passing the input event here would defer those writes until the typing timer.
+          field.addEventListener('input', function () { update(); });
         }
         if (id === 'hl_ventilation_system' || id.endsWith('_ventilation_mode')) {
           field.addEventListener('change', refreshVentilationControls);

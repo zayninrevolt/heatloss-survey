@@ -86,6 +86,34 @@ for (const n of [1, 5, 10, 15, 20, 30]) {
   });
 }
 
+test('heat-loss typing reaches the draft and active saved job before blur or timers', async ({ page }) => {
+  await survey(page, 15);
+  await page.waitForFunction(() => !window._surveyRestoreInProgressV77 && !window._sigRestoreInProgressV57);
+  const result = await page.evaluate(() => {
+    document.getElementById('site_address').value = 'Synthetic crash recovery';
+    document.getElementById('r_job').value = 'TEST-15';
+    update();
+    saveSurveyAsNewV76();
+    const id = window._activeSurveyIdV57;
+    const key = 'hl_lounge_window_1_width';
+    const width = document.getElementById(key);
+    const original = localStorage.getItem('surveyDataV57_' + id);
+    width.focus();
+    width.value = '1.7';
+    width.dispatchEvent(new Event('input', { bubbles: true }));
+    // Read in the same task: an abrupt tab crash cannot run a timer or pagehide.
+    return {
+      focused: document.activeElement === width,
+      before: JSON.parse(original)[key],
+      heat: JSON.parse(localStorage.heatLossDataV60).data[key],
+      draft: JSON.parse(localStorage.surveyWebData)[key],
+      named: JSON.parse(localStorage.getItem('surveyDataV57_' + id))[key],
+      recovery: localStorage.getItem('surveyRecoveryV77_' + id) === original
+    };
+  });
+  expect(result).toEqual({ focused: true, before: '1.2', heat: '1.7', draft: '1.7', named: '1.7', recovery: true });
+});
+
 test('first click after editing a window opens the floor menu without repeated updates', async ({ page }) => {
   await survey(page, 15);
   const width = page.locator('#hl_lounge_window_1_width');
