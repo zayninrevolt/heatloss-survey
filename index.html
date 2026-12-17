@@ -6415,7 +6415,9 @@
           return map;
         }
 
-        function normaliseRoomOrderV50() {
+        function normaliseRoomOrderV50(initialise = false) {
+          const previousOrder = roomOrderKeysV50;
+          const previousHidden = hiddenRoomKeysV50;
           const map = roomMapV50();
           const currentKeys = Array.from(map.keys());
 
@@ -6433,7 +6435,13 @@
             return map.has(key);
           });
 
-          saveRoomControlsV50();
+          // Reading room names during calculation must not rewrite the survey.
+          // Explicit moves, hides and restores save their own changes.
+          if (initialise || previousHidden.length !== hiddenRoomKeysV50.length ||
+              previousOrder.length !== roomOrderKeysV50.length ||
+              previousOrder.some((key, i) => key !== roomOrderKeysV50[i])) {
+            saveRoomControlsV50();
+          }
         }
 
         allRoomNames = function () {
@@ -6699,7 +6707,7 @@
           rebuildRadsForm({});
         };
 
-        normaliseRoomOrderV50();
+        normaliseRoomOrderV50(true);
         rebuildRadsForm();
       })();
     </script>

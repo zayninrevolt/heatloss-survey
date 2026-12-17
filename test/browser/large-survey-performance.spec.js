@@ -31,6 +31,40 @@ async function survey(page, count) {
   expect(actual).toBe(count);
 }
 
+async function observeWork(page) {
+  await page.evaluate(() => {
+    SurveyPerformance.resetStats();
+    window.work = { calls: 0, writes: {} };
+    const compute = HeatLossCalculations.computeHeatLossValues;
+    HeatLossCalculations.computeHeatLossValues = function (...args) {
+      work.calls++;
+      return compute.apply(this, args);
+    };
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      work.writes[key] = (work.writes[key] || 0) + 1;
+      return set.call(this, key, value);
+    };
+  });
+}
+
+test('ordinary edits leave room storage alone but reordering still persists', async ({ page }) => {
+  await survey(page, 15);
+  await observeWork(page);
+  await page.locator('#hl_lounge_floor_type').selectOption('Uninsulated solid ground floor');
+  const writes = await page.evaluate(() => work.writes);
+  for (const key of ['surveyHiddenRoomsV50', 'surveyRoomOrderV50', 'surveyHiddenRoomDataV63']) {
+    expect(writes[key] || 0, key).toBe(0);
+  }
+  const order = await page.evaluate(() => {
+    const before = JSON.parse(localStorage.surveyRoomOrderV50);
+    moveRoomV50(before[0], 1);
+    return [before, JSON.parse(localStorage.surveyRoomOrderV50)];
+  });
+  const [a, b, ...rest] = order[0];
+  expect(order[1]).toEqual([b, a, ...rest]);
+});
+
 test('existing radiator lists survive unrelated changes and refresh at new temperatures', async ({ page }) => {
   await survey(page, 15);
   await page.evaluate(() => {
