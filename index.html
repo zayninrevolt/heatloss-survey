@@ -2844,12 +2844,12 @@
   </tr>`,
     )
     .join("")}<tr>
-  <td colspan="2" class="label">Tenants Signature:</td>
-  <td colspan="6" class="input">${cell("p_tenant_sig")}</td>
-  </tr>
-  <tr>
   <td colspan="2" class="label">Tenant Date:</td>
   <td colspan="6" class="input">${cell("p_tenant_date")}</td>
+  </tr>
+  <tr>
+  <td colspan="2" class="label">Tenants Signature:</td>
+  <td colspan="6" class="input">${cell("p_tenant_sig")}</td>
   </tr>
   <tr>
   <td colspan="8" class="label">SURVEYORS ASSESSMENT</td>
@@ -2876,12 +2876,12 @@
   <td colspan="6" class="input">${cell("p_assessment_details")}</td>
   </tr>
   <tr>
-  <td colspan="2" class="label">Surveyors Signature:</td>
-  <td colspan="6" class="input">${cell("p_surveyor_sig")}</td>
-  </tr>
-  <tr>
   <td colspan="2" class="label">Surveyor Date:</td>
   <td colspan="6" class="input">${cell("p_surveyor_date")}</td>
+  </tr>
+  <tr>
+  <td colspan="2" class="label">Surveyors Signature:</td>
+  <td colspan="6" class="input">${cell("p_surveyor_sig")}</td>
   </tr>
   </table>
   </div>`;
@@ -5237,12 +5237,14 @@
         const pads = [
           {
             inputId: "p_tenant_sig",
+            dateId: "p_tenant_date",
             canvasId: "tenantSigPadV35",
             label: "Tenant signature",
             clearLabel: "Clear tenant signature",
           },
           {
             inputId: "p_surveyor_sig",
+            dateId: "p_surveyor_date",
             canvasId: "surveyorSigPadV35",
             label: "Surveyor signature",
             clearLabel: "Clear surveyor signature",
@@ -5268,15 +5270,13 @@
             const card = canvas ? canvas.closest(".card") : null;
             if (card && card.textContent.includes("Signature")) card.remove();
           });
-
-          const oldV35 = document.getElementById("signatureBoxCardV35");
-          if (oldV35) oldV35.remove();
         }
 
         function createSignatureCard() {
           const profileForm = document.getElementById("profileForm");
           if (!profileForm) return;
 
+          const oldCard = document.getElementById("signatureBoxCardV35");
           const card = document.createElement("div");
           card.className = "card v35-signature-card";
           card.id = "signatureBoxCardV35";
@@ -5296,7 +5296,14 @@
               })
               .join("");
 
-          profileForm.appendChild(card);
+          // Move the existing date controls before replacing the card on load.
+          pads.forEach(function (pad) {
+            const dateField = document.getElementById(pad.dateId)?.closest(".field");
+            if (dateField) card.querySelector(`#${pad.canvasId}`).before(dateField);
+          });
+
+          if (oldCard) oldCard.replaceWith(card);
+          else profileForm.appendChild(card);
         }
 
         function prepareCanvas(canvas, input) {

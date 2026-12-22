@@ -1,5 +1,50 @@
 const { test, expect } = require('@playwright/test');
 
+test('Profile places each signing date above its matching signature pad', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#profileTab').click();
+
+  for (const [id, canvasId] of [
+    ['p_tenant_date', 'tenantSigPadV35'],
+    ['p_surveyor_date', 'surveyorSigPadV35']
+  ]) {
+    const date = page.locator(`#${id}`);
+    const pad = page.locator(`#${canvasId}`);
+    await expect(date, 'keep exactly one editable date field').toHaveCount(1);
+    await expect(date).toBeVisible();
+    await expect(pad).toBeVisible();
+    const inMatchingBox = await date.evaluate((input, canvasId) =>
+      input.closest('.v35-signature-box')?.contains(document.getElementById(canvasId)) ?? false,
+      canvasId
+    );
+    expect(inMatchingBox, `${id} belongs in the ${canvasId} box`).toBe(true);
+    const dateRect = await date.boundingBox();
+    const padRect = await pad.boundingBox();
+    expect(dateRect.y + dateRect.height).toBeLessThanOrEqual(padRect.y);
+  }
+});
+
+test('Printed Profile places each signing date above its matching signature row', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#profileTab').click();
+  await page.locator('#p_tenant_date').fill('2026-11-16');
+  await page.locator('#p_surveyor_date').fill('2026-11-17');
+
+  const signingRows = await page.evaluate(() => {
+    const html = buildPrintHtml('Test Profile', ['Customer Profile'], 'portrait');
+    const print = new DOMParser().parseFromString(html, 'text/html');
+    return Array.from(print.querySelectorAll('table.profile tr'))
+      .map(row => Array.from(row.cells, cell => cell.textContent.trim()))
+      .filter(([label]) => /^(Tenant|Surveyor)(s Signature| Date):$/.test(label));
+  });
+  expect(signingRows).toEqual([
+    ['Tenant Date:', '16-11-2026'],
+    ['Tenants Signature:', 'Signature box'],
+    ['Surveyor Date:', '17-11-2026'],
+    ['Surveyors Signature:', 'Signature box']
+  ]);
+});
+
 async function signaturePixels(page) {
   return page.evaluate(() => ['tenantSigPadV35', 'surveyorSigPadV35'].map(id => {
     const canvas = document.getElementById(id);
